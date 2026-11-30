@@ -194,11 +194,6 @@ final class Dendrila_Simple_Edit_Admin_Access
         }
     }
 
-    private static function request_string($data, $key, $default = '')
-    {
-        return isset($data[$key]) && is_string($data[$key]) ? wp_unslash($data[$key]) : $default;
-    }
-
     private static function owns_type($type)
     {
         $types = Dendrila_Simple_Edit_Plugin_Access::owned_post_types();
@@ -208,15 +203,29 @@ final class Dendrila_Simple_Edit_Admin_Access
     public static function allows_current_page()
     {
         global $pagenow;
+        $get = array();
         foreach (array('page', 'post', 'post_type', 'taxonomy', 'revision', 'tag_ID') as $key) {
-            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only native routing; core checks nonce in write handler.
-            if (isset($_GET[$key]) && !is_string($_GET[$key])) { return false; }
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only route ownership; the native write handler checks its nonce.
+            if (!isset($_GET[$key])) { continue; }
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Validate the shape before sanitizing.
+            if (!is_string($_GET[$key])) { return false; }
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only route ownership.
+            $get[$key] = sanitize_text_field(wp_unslash($_GET[$key]));
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Reject any value changed by sanitization; never use the raw value for routing.
+            if (wp_slash($get[$key]) !== $_GET[$key]) { return false; }
         }
-        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only route ownership, not a POST mutation.
-        if (isset($_POST['post_ID']) && !is_string($_POST['post_ID'])) { return false; }
+        $post_id = '';
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only route ownership; no mutation.
+        if (isset($_POST['post_ID'])) {
+            // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Reject array injection before sanitization.
+            if (!is_string($_POST['post_ID'])) { return false; }
+            // phpcs:ignore WordPress.Security.NonceVerification.Missing -- The native editor checks its write nonce.
+            $post_id = sanitize_text_field(wp_unslash($_POST['post_ID']));
+            // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact equality check only; reject transformed input.
+            if (wp_slash($post_id) !== $_POST['post_ID']) { return false; }
+        }
         if ($pagenow === 'options.php') { return Dendrila_Simple_Edit_Plugin_Access::allows_settings_request(); }
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only native routing; core checks nonce in write handler.
-        $page = self::request_string($_GET, 'page');
+        $page = $get['page'] ?? '';
         if ($page !== '') {
             foreach (self::$routes as $routes) {
                 foreach ($routes as $route) {
@@ -233,14 +242,10 @@ final class Dendrila_Simple_Edit_Admin_Access
             return false;
         }
         if (in_array($pagenow, array('edit.php', 'post-new.php'), true)) {
-            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only native routing; core checks nonce in write handler.
-            return self::owns_type(self::request_string($_GET, 'post_type', 'post'));
+            return self::owns_type($get['post_type'] ?? 'post');
         }
         if ($pagenow === 'post.php') {
-            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only native routing; core checks nonce in write handler.
-            $get_id = self::request_string($_GET, 'post');
-            // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only route ownership, not a POST mutation.
-            $post_id = self::request_string($_POST, 'post_ID');
+            $get_id = $get['post'] ?? '';
             if (($get_id !== '' && !ctype_digit($get_id)) || ($post_id !== '' && !ctype_digit($post_id)) ||
                 ($get_id !== '' && $post_id !== '' && $get_id !== $post_id)) { return false; }
             $id = (int) ($post_id !== '' ? $post_id : $get_id);
@@ -248,20 +253,17 @@ final class Dendrila_Simple_Edit_Admin_Access
             return $post && self::owns_type($post->post_type);
         }
         if ($pagenow === 'revision.php') {
-            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only native routing; core checks nonce in write handler.
-            $id = self::request_string($_GET, 'revision');
+            $id = $get['revision'] ?? '';
             if (!ctype_digit($id) || (int) $id < 1) { return false; }
             $revision = get_post((int) $id);
             $post = $revision && $revision->post_type === 'revision' ? get_post($revision->post_parent) : null;
             return $post && self::owns_type($post->post_type);
         }
         if (in_array($pagenow, array('edit-tags.php', 'term.php'), true)) {
-            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only native routing; core checks nonce in write handler.
-            $taxonomy = self::request_string($_GET, 'taxonomy');
+            $taxonomy = $get['taxonomy'] ?? '';
             $taxonomies = Dendrila_Simple_Edit_Plugin_Access::owned_taxonomies();
             if ($pagenow === 'term.php') {
-                // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only native routing; core checks nonce in write handler.
-                $id = self::request_string($_GET, 'tag_ID');
+                $id = $get['tag_ID'] ?? '';
                 if (!ctype_digit($id) || (int) $id < 1) { return false; }
                 $term = get_term((int) $id);
                 if (!$term || is_wp_error($term) || $term->taxonomy !== $taxonomy) { return false; }
@@ -279,9 +281,14 @@ final class Dendrila_Simple_Edit_Admin_Access
 
     public static function maybe_save()
     {
-        if (self::request_string($_SERVER, 'REQUEST_METHOD') !== 'POST' ||
-            // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Action detection only; check_admin_referer precedes update_option.
-            self::request_string($_POST, 'dendrila_simple_edit_plugins_action') !== 'save') { return; }
+        $method = isset($_SERVER['REQUEST_METHOD']) && is_string($_SERVER['REQUEST_METHOD']) ?
+            sanitize_text_field(wp_unslash($_SERVER['REQUEST_METHOD'])) : '';
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Action detection only; the capability and nonce checks below precede mutation.
+        $action = isset($_POST['dendrila_simple_edit_plugins_action']) && is_string($_POST['dendrila_simple_edit_plugins_action']) ?
+            // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Action detection only.
+            sanitize_key(wp_unslash($_POST['dendrila_simple_edit_plugins_action'])) : '';
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Reject normalized action strings; this is only an equality check.
+        if ($method !== 'POST' || $action !== 'save' || wp_slash($action) !== $_POST['dendrila_simple_edit_plugins_action']) { return; }
         if (self::is_restricted_user() || !current_user_can('manage_options')) {
             wp_die(esc_html__('Accès refusé.', 'dendrila-simple-edit'), '', array('response' => 403));
         }
@@ -314,7 +321,10 @@ final class Dendrila_Simple_Edit_Admin_Access
         echo '<p>' . esc_html__('Choisissez les extensions que les comptes « Édition simple » pourront utiliser depuis leur administration, en plus de Simple Edit.', 'dendrila-simple-edit') . '</p>';
         echo '<p class="description">' . esc_html__('L’accès concerne les écrans et les actions du plugin choisi. Les extensions de gestion des utilisateurs, de sauvegarde ou de code peuvent donner des pouvoirs importants sur le site.', 'dendrila-simple-edit') . '</p>';
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only GET navigation or notice; no state change.
-        if (self::request_string($_GET, 'dendrila_simple_edit_plugins_saved') === '1') {
+        $notice = isset($_GET['dendrila_simple_edit_plugins_saved']) && is_string($_GET['dendrila_simple_edit_plugins_saved']) ?
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only notice.
+            sanitize_text_field(wp_unslash($_GET['dendrila_simple_edit_plugins_saved'])) : '';
+        if ($notice === '1') {
             echo '<div class="notice notice-success inline" role="status"><p>' . esc_html__('Les accès aux plugins ont été enregistrés.', 'dendrila-simple-edit') . '</p></div>';
         }
         echo '<form method="post" action="' . esc_url(self::settings_url()) . '">';

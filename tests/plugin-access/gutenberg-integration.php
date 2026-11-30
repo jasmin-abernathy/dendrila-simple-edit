@@ -79,4 +79,13 @@ gt_assert(strpos($html,'<details class="dendrila-simple-edit-nav-customization">
 gt_assert(strpos($html,'name="dendrila_simple_edit_nav_operation" value="remove"')!==false,
     'Removal uses existing safe menu-link operation');
 wp_delete_post($nav_id,true);
+foreach (array('Paragraphe ', ' à préserver.', '[booking url="https://example.invalid/a%2Fb"]', '<literal> & "quote"', '&lt; texte') as $literal) {
+    gt_assert(Dendrila_Simple_Edit_Gutenberg::sanitize_literal($literal) === $literal, 'Preserve escaped literal and significant whitespace');
+}
+gt_assert(Dendrila_Simple_Edit_Gutenberg::sanitize_literal(array('bad')) === null, 'Reject malformed literal');
+foreach (array('classique','editorial','magazine','catalogue') as $layout) {
+    $html = Dendrila_Simple_Edit_Block_Editor::document('<p>Premier bloc</p><p>Second bloc</p>', array('layout'=>$layout));
+    gt_assert(stripos($html,'<style')===false && strpos($html,'Premier bloc')!==false && strpos($html,'DENDRILA_SIMPLE_EDIT_UNSUBSCRIBE_ROW')!==false, 'Self-contained email layout '.$layout);
+    if ($layout==='catalogue') { gt_assert(strpos($html,'max-width:280px')!==false && strpos($html,'[if mso]')!==false, 'Fluid catalogue with Outlook fallback'); }
+}
 echo "PASS Gutenberg: WordPress persistence, review-safe text, and nav card controls\n";

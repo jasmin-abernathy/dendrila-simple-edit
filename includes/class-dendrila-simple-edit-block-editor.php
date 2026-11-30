@@ -184,7 +184,9 @@ final class Dendrila_Simple_Edit_Block_Editor
         if ($layout === 'catalogue') { $rows = self::catalogue_rows($body,$t); }
         $width = $layout === 'editorial' ? 560 : ($layout === 'magazine' ? 720 : 640);
         $outer_pad = $layout === 'editorial' ? '40px 20px' : '24px 12px';
-        $inner_pad = $layout === 'magazine' ? '28px 32px' : ($layout === 'editorial' ? '36px 40px' : '24px 28px');
+        // Fluid email layout: horizontal padding stays usable on small screens
+        // without relying on a head stylesheet that some mail clients remove.
+        $inner_pad = $layout === 'magazine' ? '28px 18px' : ($layout === 'editorial' ? '36px 18px' : '24px 18px');
         $border = $layout === 'editorial' ? 'border:0;' : 'border:1px solid #dce6dc;border-radius:10px;';
         $masthead = '';
         if ($layout === 'classique') {
@@ -201,7 +203,7 @@ final class Dendrila_Simple_Edit_Block_Editor
         }
         return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' .
             '<meta name="x-apple-disable-message-reformatting"><title>Newsletter</title>' .
-            '<style>@media screen and (max-width:620px){.dendrila-col{display:block!important;width:100%!important;}.dendrila-inner{padding:18px!important;}}</style></head>' .
+            '</head>' .
             '<body style="margin:0;padding:0;background-color:'.$t['background'].';color:'.$t['ink'].';">' .
             '<table role="presentation" border="0" cellspacing="0" cellpadding="0" width="100%" bgcolor="'.$t['background'].'" ' .
             'style="width:100%;margin:0;background-color:'.$t['background'].';border-collapse:collapse;">' .
@@ -230,16 +232,24 @@ final class Dendrila_Simple_Edit_Block_Editor
         }
         if (!$blocks) { return self::email_rows($body,$palette); }
         $output = '';
-        foreach (array_chunk($blocks,2) as $pair) {
-            $output .= '<tr><td valign="top" style="padding:4px 0 18px;">' .
-                '<table role="presentation" border="0" cellspacing="0" cellpadding="0" width="100%"><tr>';
+        // Hybrid/fluid email columns: natural wrapping for narrow screens;
+        // the conditional table preserves two columns in Word-based Outlook.
+        // This is a standalone email, not a WordPress page or an enqueued asset.
+        foreach (array_chunk($blocks, 2) as $pair) {
+            $output .= '<tr><td align="left" valign="top" style="padding:4px 0 18px;font-size:0;text-align:left;">' .
+                '<!--[if mso]><table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"><tr><![endif]-->';
             foreach ($pair as $content) {
-                $output .= '<td class="dendrila-col" width="50%" valign="top" style="width:50%;padding:7px;">' .
-                    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #d9e4d9;">'.
-                    self::email_rows($content,$palette).'</table></td>';
+                $output .= '<!--[if mso]><td width="50%" valign="top"><![endif]-->' .
+                    '<div class="dendrila-col" style="display:inline-block;width:100%;max-width:280px;vertical-align:top;font-size:16px;text-align:left;">' .
+                    '<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"><tr><td style="padding:7px;">' .
+                    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #d9e4d9;">' .
+                    self::email_rows($content, $palette) . '</table></td></tr></table></div>' .
+                    '<!--[if mso]></td><![endif]-->';
             }
-            if (count($pair) === 1) { $output .= '<td class="dendrila-col" width="50%" style="width:50%;"></td>'; }
-            $output .= '</tr></table></td></tr>';
+            if (count($pair) === 1) {
+                $output .= '<!--[if mso]><td width="50%"></td><![endif]-->';
+            }
+            $output .= '<!--[if mso]></tr></table><![endif]--></td></tr>';
         }
         return $output;
     }

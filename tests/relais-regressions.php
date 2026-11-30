@@ -54,6 +54,7 @@ function wp_unslash($value) { return $value; }
 function absint($value) { return abs((int)$value); }
 function sanitize_text_field($value) { return is_string($value) ? trim(strip_tags($value)) : $value; }
 function get_permalink($p) { return '/?p=' . (int)$p->ID; }
+function use_block_editor_for_post($p) { return true; }
 function selected($a, $b, $echo=false) { return $a == $b ? ' selected' : ''; }
 function wp_get_post_revisions($id, $args = array()) { return array(); }
 function admin_url($p='') { return '/wp-admin/'.$p; }
@@ -64,7 +65,7 @@ function wp_mail($to,$subject,$body) { $GLOBALS['dse_mails'][] = array($to,$subj
 class Dendrila_Simple_Edit_Modules {
     public static function enabled($module) { return true; }
     public static function allowed($module,$action) {
-        if ($module === 'editorial') return in_array($action, array('create_pages','create_articles'), true);
+        if ($module === 'editorial') return in_array($action, array('create_pages','create_articles'), true) || ($action === 'edit_pages' && !empty($GLOBALS['dse_edit_pages']));
         if ($module === 'newsletters') return $action === 'send';
         return false;
     }
@@ -100,8 +101,8 @@ class DSE_Test_DB {
         if (strpos($query,'dendrila_simple_edit_ml_campaigns') !== false) {
             // 150 newer campaigns by a different author; old LIMIT 100 filtered after SQL would return none.
             $campaigns=[];
-            for($id=300;$id>=151;$id--) $campaigns[]=(object)array('id'=>$id,'newsletter_id'=>$id+1000,'subject'=>'Other author','status'=>'completed','list_name'=>'Test');
-            $campaigns[]=(object)array('id'=>4,'newsletter_id'=>2000,'subject'=>'My older campaign','status'=>'completed','list_name'=>'Test');
+            for($id=300;$id>=151;$id--) $campaigns[]=(object)array('id'=>$id,'campaign_id'=>$id,'newsletter_id'=>$id+1000,'subject'=>'Other author','status'=>'completed','list_name'=>'Test');
+            $campaigns[]=(object)array('id'=>4,'campaign_id'=>4,'newsletter_id'=>2000,'subject'=>'My older campaign','status'=>'completed','list_name'=>'Test');
             if (strpos($query,'post_author=7')!==false && strpos($query,'INNER JOIN')!==false) {
                 $campaigns=array_values(array_filter($campaigns,static function($c){
                     return isset($GLOBALS['dse_newsletters'][$c->newsletter_id]) &&
@@ -132,13 +133,17 @@ for($i=1;$i<=125;$i++) $GLOBALS['dse_posts'][$i] = (object)array('ID'=>$i,'post_
 $GLOBALS['dse_posts'][999]=(object)array('ID'=>999,'post_type'=>'page','post_author'=>9,'post_status'=>'publish','post_password'=>'','post_title'=>'Protected Gutenberg','post_content'=>'<!-- wp:columns --><div></div><!-- /wp:columns -->','post_modified_gmt'=>'2026-11-22 00:00:00');
 ob_start();Dendrila_Simple_Edit_Post_Editor::render('page');$html=ob_get_clean();
 dse_assert(substr_count($html,'class="dendrila-simple-edit-card dendrila-simple-edit-post-item"')===125,'125 delegated drafts not displayed');
-dse_assert(strpos($html,'Protected Gutenberg')===false,'delegated user sees protected foreign page');
+dse_assert(strpos($html,'Protected Gutenberg')===false,'delegate without edit_pages must not see the foreign published page');
 dse_assert((bool)array_filter($GLOBALS['dse_queries'],static function($q){return is_array($q)&&($q['posts_per_page']??0)===-1&&($q['author']??0)===7;}),'delegated draft discovery retains a hard limit');
+$GLOBALS['dse_edit_pages']=true;
+ob_start();Dendrila_Simple_Edit_Post_Editor::render('page');$authorized_html=ob_get_clean();
+dse_assert(strpos($authorized_html,'Protected Gutenberg')!==false && strpos($authorized_html,'dendrila_simple_edit_before')!==false,'authorized delegate can edit text around dynamic blocks');
+$GLOBALS['dse_edit_pages']=false;
 $GLOBALS['dse_admin']=true;
 $GLOBALS['dse_types']=array();
 ob_start();Dendrila_Simple_Edit_Post_Editor::render('page');$admin_html=ob_get_clean();
-dse_assert(strpos($admin_html,'Protected Gutenberg')!==false && strpos($admin_html,'Modifier dans WordPress')!==false,'administrator cannot see protected content');
-dse_assert(substr_count($admin_html,'class="dendrila-simple-edit-card dendrila-simple-edit-post-item"')===125,'administrator cannot access all compatible drafts');
+dse_assert(strpos($admin_html,'Protected Gutenberg')!==false && strpos($admin_html,'dendrila_simple_edit_before')!==false,'administrator cannot see protected content');
+dse_assert(substr_count($admin_html,'class="dendrila-simple-edit-card dendrila-simple-edit-post-item"')===126,'administrator cannot access all compatible drafts and dynamic page');
 $GLOBALS['dse_admin']=false;
 $GLOBALS['dse_newsletters'][2000]=(object)array('ID'=>2000,'post_type'=>'dendrila_simple_edit','post_author'=>7);
 for($i=451;$i<=600;$i++) $GLOBALS['dse_newsletters'][$i+1000]=(object)array('ID'=>$i+1000,'post_type'=>'dendrila_simple_edit','post_author'=>9);
@@ -146,7 +151,7 @@ ob_start();Dendrila_Simple_Edit_Mailing::render_admin('suivi');$campaign_html=ob
 dse_assert(strpos($campaign_html,'My older campaign')!==false,'own campaign hidden by more recent campaigns from others');
 dse_assert(strpos($campaign_html,'Other author')===false,'foreign campaigns visible to delegated user');
 $reflection=new ReflectionMethod('Dendrila_Simple_Edit_Mailing','can_manage_campaign');
-$reflection->setAccessible(true);
+if (PHP_VERSION_ID < 80100) { $reflection->setAccessible(true); }
 dse_assert(!$reflection->invoke(null,(object)array('newsletter_id'=>99999)),'deleted newsletter does not deny delegated campaign access');
 dse_assert($reflection->invoke(null,(object)array('newsletter_id'=>2000)),'own campaign incorrectly denied');
 // The opt-in is optional and unchecked; a checkout nonce is present in the classic form.

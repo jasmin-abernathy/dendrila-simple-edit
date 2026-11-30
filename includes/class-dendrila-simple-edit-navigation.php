@@ -242,7 +242,7 @@ final class Dendrila_Simple_Edit_Navigation
             }
         }
         $convert = $menu['type'] === 'page-list' && isset($_POST['dendrila_simple_edit_nav_convert_confirm']) &&
-            wp_unslash($_POST['dendrila_simple_edit_nav_convert_confirm']) === '1';
+            is_string($_POST['dendrila_simple_edit_nav_convert_confirm']) && sanitize_text_field(wp_unslash($_POST['dendrila_simple_edit_nav_convert_confirm'])) === '1';
         if (!$changed && !$convert) { self::redirect('unchanged'); }
         $has_submenus = false;
         foreach ($values as $entry) { if ($entry['parent']) { $has_submenus=true; break; } }

@@ -570,7 +570,7 @@ final class Dendrila_Simple_Edit_Plugin
         $expected = self::submitted_revision('dendrila_simple_edit_save');
         // phpcs:ignore WordPress.Security.NonceVerification.Missing -- require_editor validates capability and nonce before submitted fields.
         $input = isset($_POST['dendrila_simple_edit_fields']) && is_array($_POST['dendrila_simple_edit_fields']) ?
-            // phpcs:ignore WordPress.Security.NonceVerification.Missing -- require_editor validates capability and nonce before submitted fields.
+            // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- require_editor verifies the nonce; the typed allowlist validator sanitizes values before persistence.
             wp_unslash($_POST['dendrila_simple_edit_fields']) : array();
         // validate_changes() only permits configured keys and sanitizes every value
         // by its declared type. Sanitizing the whole payload here would erase

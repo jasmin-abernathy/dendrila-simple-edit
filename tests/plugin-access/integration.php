@@ -128,6 +128,14 @@ try {
         lab_check(current_user_can($bookingCap),'Selected own Settings API group accepts synthetic cap');
         lab_check(Dendrila_Simple_Edit_Plugin_Access::allows_settings_request(),'Selected own settings save is routed');
         $valid_nonce = $_POST['_wpnonce'];
+        $_REQUEST['option_page']='<b>dse_lab_booking_group</b>';
+        lab_check(!Dendrila_Simple_Edit_Plugin_Access::allows_settings_request(),'Normalized REQUEST settings group is rejected');
+        $_REQUEST=$_POST; $_REQUEST['action']=' update ';
+        lab_check(!Dendrila_Simple_Edit_Plugin_Access::allows_settings_request(),'Normalized REQUEST action is rejected');
+        $_POST['option_page']='<b>dse_lab_booking_group</b>'; $_REQUEST=$_POST;
+        lab_check(!Dendrila_Simple_Edit_Plugin_Access::allows_settings_request(),'Normalized POST group is rejected');
+        $_POST['option_page']='dse_lab_booking_group'; $_REQUEST=$_POST;
+
         unset($_POST['_wpnonce']); $_REQUEST=$_POST;
         lab_check(!Dendrila_Simple_Edit_Plugin_Access::allows_settings_request(),'Missing settings nonce is rejected');
         $_POST['_wpnonce']='invalid'; $_REQUEST=$_POST;
@@ -215,6 +223,11 @@ try {
             lab_check(lab_route('post-new.php',array('post_type'=>$type)),'Selected CPT creation route allowed for '.$type);
             lab_check(lab_route('post.php',array('post'=>$id,'action'=>'edit')),'Selected actual CPT edit route allowed for '.$type);
             lab_check(lab_route('post.php',array(),array('post_ID'=>$id,'action'=>'editpost')),'Selected actual CPT save route allowed for '.$type);
+            lab_check(!lab_route('edit.php',array('post_type'=>'<b>'.$type.'</b>')),'Normalized CPT route rejected');
+            lab_check(!lab_route('edit.php',array('post_type'=>array($type))),'Array CPT route rejected');
+            lab_check(!lab_route('post.php',array('post'=>' '.$id,'action'=>'edit')),'Normalized numeric route rejected');
+            lab_check(!lab_route('post.php',array('post'=>$id),array('post_ID'=>array($id))),'Array post ID rejected');
+
         }
         $pageId=(int)get_option('dse_lab_fixture_page');
         $reportId=(int)get_option('dse_lab_fixture_dse_lab_report');

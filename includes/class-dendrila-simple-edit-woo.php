@@ -410,6 +410,7 @@ final class Dendrila_Simple_Edit_Woo
             }
         }
         $submitted = isset($_POST['dendrila_simple_edit_pfields']) && is_array($_POST['dendrila_simple_edit_pfields']) ?
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Immediately passed to the typed allowlist validator; raw input is never persisted or rendered.
             wp_unslash($_POST['dendrila_simple_edit_pfields']) : array();
         // clean_changes() enforces an allowlist and applies the correct type-
         // specific sanitizer for each supported WooCommerce field.

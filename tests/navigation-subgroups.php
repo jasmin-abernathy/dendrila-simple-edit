@@ -28,6 +28,7 @@ function wp_update_post($data,$error=false) {
     return $data['ID'];
 }
 function is_wp_error($e) { return false; }
+function wp_save_post_revision($id) { $GLOBALS['revision_saved'] = (int)$id; return 1004; }
 function check_admin_referer($a) { return true; }
 function wp_unslash($a) { return $a; }
 function sanitize_text_field($s) { return trim(strip_tags($s)); }
@@ -108,6 +109,7 @@ if ($argv[1]==='convert') {
     register_shutdown_function(function () {
         $saved=$GLOBALS['last_saved'];
         if (!$saved) { fwrite(STDERR,"FAIL: no navigation updated\n"); exit(1); }
+        nav_assert(($GLOBALS['revision_saved'] ?? 0)===4,'menu revision saved before conversion');
         $blocks=json_decode($saved['post_content'],true);
         nav_assert($blocks[0]['blockName']==='core/navigation-submenu','converted nav has submenu');
         nav_assert($blocks[0]['innerBlocks'][0]['attrs']['url']==='https://example.test/p/22/','converted URL preserved');

@@ -208,6 +208,21 @@ final class Dendrila_Simple_Edit_Gutenberg
         return strlen($result) <= 1000000 ? $result : false;
     }
 
+    /** Sanitize literal text without stripping significant spaces or URL escapes.
+     * An escaped representation cannot contain a live HTML tag. Decode only
+     * that representation; apply_edits()/paragraph() escape again at output.
+     */
+    public static function sanitize_literal($value)
+    {
+        if (!is_string($value) || strlen($value) > self::MAX_TEXT ||
+            preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $value) ||
+            !preg_match('//u', $value)) { return null; }
+        $escaped = htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $clean = wp_kses($escaped, array());
+        $literal = html_entity_decode($clean, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        return $literal === $value ? $literal : null;
+    }
+
     /** Return false for invalid submissions; otherwise preserve all non-text bytes. */
     public static function apply_edits($original, $submitted)
     {

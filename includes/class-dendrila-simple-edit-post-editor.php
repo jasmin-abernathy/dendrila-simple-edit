@@ -286,17 +286,22 @@ final class Dendrila_Simple_Edit_Post_Editor
             }
             $submitted = isset($_POST['dendrila_simple_edit_gutenberg_text']) &&
                 is_array($_POST['dendrila_simple_edit_gutenberg_text']) ?
-                wp_unslash($_POST['dendrila_simple_edit_gutenberg_text']) : array();
+                // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_literal uses WordPress KSES on escaped text; the block/shortcode validator rejects unsafe syntax.
+                map_deep(wp_unslash($_POST['dendrila_simple_edit_gutenberg_text']), array('Dendrila_Simple_Edit_Gutenberg', 'sanitize_literal')) : array();
             $source = $post->post_content;
             if (isset($_POST['dendrila_simple_edit_shortcodes'])) {
-                $values = wp_unslash($_POST['dendrila_simple_edit_shortcodes']);
+                $values = is_array($_POST['dendrila_simple_edit_shortcodes']) ?
+                // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_literal uses WordPress KSES on escaped text; the block/shortcode validator rejects unsafe syntax.
+                    map_deep(wp_unslash($_POST['dendrila_simple_edit_shortcodes']), array('Dendrila_Simple_Edit_Gutenberg', 'sanitize_literal')) : null;
                 $source = Dendrila_Simple_Edit_Gutenberg::replace_shortcodes($source, $values);
                 if ($source === false) { wp_die('Vérifiez le nom du shortcode et ses paramètres.', 'Shortcode invalide', array('response'=>400)); }
                 if ($source !== $post->post_content) { $changed_shortcodes = $values; }
             }
             $clean = Dendrila_Simple_Edit_Gutenberg::edit_page($source, $submitted,
-                wp_unslash($_POST['dendrila_simple_edit_before'] ?? ''),
-                wp_unslash($_POST['dendrila_simple_edit_after'] ?? ''));
+                // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_literal uses WordPress KSES on escaped text; the block/shortcode validator rejects unsafe syntax.
+                isset($_POST['dendrila_simple_edit_before']) ? (is_string($_POST['dendrila_simple_edit_before']) ? Dendrila_Simple_Edit_Gutenberg::sanitize_literal(wp_unslash($_POST['dendrila_simple_edit_before'])) : null) : '',
+                // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_literal uses WordPress KSES on escaped text; the block/shortcode validator rejects unsafe syntax.
+                isset($_POST['dendrila_simple_edit_after']) ? (is_string($_POST['dendrila_simple_edit_after']) ? Dendrila_Simple_Edit_Gutenberg::sanitize_literal(wp_unslash($_POST['dendrila_simple_edit_after'])) : null) : '');
             if ($clean === false) {
                 wp_die('Les blocs transmis sont invalides. Aucun contenu n’a été modifié.',
                     'Requête incorrecte', array('response' => 400));
