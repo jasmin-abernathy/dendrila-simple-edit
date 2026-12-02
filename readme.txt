@@ -5,7 +5,7 @@ Tags: editor, permissions, newsletter, content, woocommerce
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.0.5
+Stable tag: 0.0.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -79,6 +79,11 @@ No. Simple Edit changes only the navigation structure, not the parent or permali
 The plugin's administration includes an optional link to https://app.lepotager.org/soutenir/. No donation is required to use the extension.
 
 == Changelog ==
+
+= 0.0.6 =
+* Preserve full-length email addresses and unique indexes on older InnoDB configurations.
+* Verify the installed mailing schema and disable delivery if an installation or migration is incomplete.
+* Keep WordPress.org directory artwork outside the installable plugin.
 
 = 0.0.5 =
 * Harden native admin route and settings input validation without altering legitimate registered keys.

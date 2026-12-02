@@ -1,0 +1,9 @@
+# WordPress.org review follow-up - 0.0.6
+
+- The contact email column retains 254 characters using ASCII with a case-insensitive full unique index. All other columns retain WordPress's configured charset/collation. A legacy prefix index is replaced atomically. Incompatible historical values are not silently discarded.
+- Verify every required table, column, and index before recording schema readiness. If a create or migration fails, mailing is disabled, an administrator notice explains the issue, and historical data is retained. The existing suppression history is not recreated empty when its marker already exists.
+- Directory artwork is stored separately in wordpressorg-assets/ and excluded from the installable ZIP. The actual admin branding remains.
+- Native activation and migration test on a separate WordPress 7.1.5 database with MariaDB 11.4.14, WP_DEBUG and strict InnoDB COMPACT: the old utf8mb4 index was actually rejected with a 767-byte maximum, then all seven plugin tables were successfully created under that same constraint. No activation output, PHP warnings/notices or outgoing requests. Full-length addresses, unique index, both legacy index migrations, preservation of opt-outs, invalid legacy data, failed table creation, recovery and repeat installation verified.
+- PHP and JS contract tests, native permission, Gutenberg, mailing and 20 HTTP checks passed. PHP 7.4 and 8.5 syntax checks passed.
+- Plugin Check 2.2.0: zero errors and five warnings. Two existing debug_backtrace calls isolate plugin ownership, two ALTER TABLE statements implement the explicit non-destructive schema migration, and one existing bounded meta_key query supports editorial approvals. WPCS input/escaping/nonce checks: zero errors/warnings. No plugin-specific runtime diagnostics in the last regression suite.
+- This reproduces the reported index limit, not every possible older MySQL release. No claim of guaranteed review acceptance.

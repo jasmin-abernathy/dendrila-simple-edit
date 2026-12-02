@@ -209,8 +209,8 @@ final class Dendrila_Simple_Edit_Setup
                 wp_die(esc_html__('FluentSMTP doit être actif et posséder une connexion e-mail configurée avant de terminer la configuration du module Newsletters.', 'dendrila-simple-edit'), esc_html__('Connexion FluentSMTP nécessaire', 'dendrila-simple-edit'), array('response'=>400));
             }
             if (Dendrila_Simple_Edit_Modules::enabled('newsletters') &&
-                !Dendrila_Simple_Edit_Suppressions::ready() &&
-                !Dendrila_Simple_Edit_Suppressions::migrate()) {
+                !Dendrila_Simple_Edit_Mailing::ready() &&
+                !Dendrila_Simple_Edit_Mailing::install()) {
                 wp_die('Migration des désinscriptions incomplète : aucune campagne n’est autorisée.');
             }
             update_option(self::OPTION, '1', false);

@@ -14,7 +14,7 @@ function current_user_can($cap) { return $cap === 'manage_options' ? $GLOBALS['d
 function get_current_user_id() { return $GLOBALS['dse_id']; }
 function get_option($key, $default = false) {
     if ($key === 'dendrila_simple_edit_editable_types') return $GLOBALS['dse_types'];
-    if ($key === 'dendrila_simple_edit_mailing_schema_version') return '5';
+    if ($key === 'dendrila_simple_edit_mailing_schema_version') return '6';
     if ($key === 'dendrila_simple_edit_wc_mailing') return array('enabled'=>true,'list_id'=>2);
     if ($key === 'fluentmail-settings') return array('connections'=>array(array('name'=>'lab')));
     return $default;

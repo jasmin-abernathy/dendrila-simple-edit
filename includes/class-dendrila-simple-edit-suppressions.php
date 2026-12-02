@@ -43,7 +43,13 @@ final class Dendrila_Simple_Edit_Suppressions
     public static function migrate()
     {
         global $wpdb;
-        if (self::ready()) { return true; }
+        if (self::ready()) {
+            // Do not recreate an empty suppression history when a previously
+            // migrated table has disappeared. Recovery must preserve opt-outs.
+            return Dendrila_Simple_Edit_Mailing::table_ready(self::table(),
+                array('email_hash','status','reason','first_seen_at','last_consent_at'),
+                array('PRIMARY'=>array(true,array('email_hash')), 'status'=>array(false,array('status'))));
+        }
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         $name = self::table();
         $charset = $wpdb->get_charset_collate();
@@ -56,7 +62,9 @@ final class Dendrila_Simple_Edit_Suppressions
             PRIMARY KEY  (email_hash),
             KEY status (status)
         ) $charset;");
-        if (!self::exists($name)) { return false; }
+        if (!Dendrila_Simple_Edit_Mailing::table_ready($name,
+            array('email_hash','status','reason','first_seen_at','last_consent_at'),
+            array('PRIMARY'=>array(true,array('email_hash')), 'status'=>array(false,array('status'))))) { return false; }
         $sources = array(
             array($wpdb->prefix . 'dse_ml_contacts', $wpdb->prefix . 'dse_ml_members'),
             array($wpdb->prefix . 'dendrila_simple_edit_ml_contacts', $wpdb->prefix . 'dendrila_simple_edit_ml_members'),
@@ -138,6 +146,7 @@ final class Dendrila_Simple_Edit_Suppressions
         foreach ($rows as $contact) {
             $email = strtolower(sanitize_email($contact->email));
             if (!is_email($email)) { continue; }
+            if (strlen($email)>254 || !preg_match('/^[!-~]+$/D', $email)) { return false; }
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- One-time historical opt-out migration; fresh reads/writes.
             $id = (int)$wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE email=%s', $new_contacts, $email));
             if (!$id) {

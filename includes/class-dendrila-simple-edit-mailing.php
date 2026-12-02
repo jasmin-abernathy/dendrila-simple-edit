@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) { exit; }
 
 final class Dendrila_Simple_Edit_Mailing
 {
-    const DB_VERSION = '5';
+    const DB_VERSION = '6';
     const DB_OPTION = 'dendrila_simple_edit_mailing_schema_version';
     const CRON_HOOK = 'dendrila_simple_edit_mailing_dispatch';
     const BATCH_SIZE = 5;
@@ -19,27 +19,32 @@ final class Dendrila_Simple_Edit_Mailing
         return $wpdb->prefix . 'dendrila_simple_edit_ml_' . $name;
     }
 
-    public static function install()
+    /**
+     * The marker is written only after verifying all table definitions.
+     * ASCII is intentional for the email address, which WordPress validates as
+     * ASCII. It preserves all 254 characters and a full, case-insensitive
+     * unique index (254 bytes, including on 767-byte InnoDB installations).
+     * Other text columns retain the site's charset and collation.
+     */
+    private static function schema($charset)
     {
-        global $wpdb;
-        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-        $charset = $wpdb->get_charset_collate();
-        $lists = self::table('lists');
-        $contacts = self::table('contacts');
-        $members = self::table('members');
-        $campaigns = self::table('campaigns');
-        $queue = self::table('queue');
-        dbDelta("CREATE TABLE $lists (
+        return array(
+            'lists' => array(
+                'sql' => "CREATE TABLE " . self::table('lists') . " (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
             name varchar(160) NOT NULL,
             owner_user_id bigint(20) unsigned NOT NULL DEFAULT 0,
             created_at datetime NOT NULL,
             PRIMARY KEY  (id),
             KEY owner_user_id (owner_user_id)
-        ) $charset;");
-        dbDelta("CREATE TABLE $contacts (
+        ) $charset;",
+                'columns' => array('id','name','owner_user_id','created_at'),
+                'indexes' => array('PRIMARY'=>array(true, array('id')), 'owner_user_id'=>array(false, array('owner_user_id'))),
+            ),
+            'contacts' => array(
+                'sql' => "CREATE TABLE " . self::table('contacts') . " (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-            email varchar(254) NOT NULL,
+            email varchar(254) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
             display_name varchar(160) NOT NULL DEFAULT '',
             status varchar(16) NOT NULL DEFAULT 'pending',
             consent_source varchar(255) NOT NULL DEFAULT '',
@@ -49,8 +54,12 @@ final class Dendrila_Simple_Edit_Mailing
             PRIMARY KEY  (id),
             UNIQUE KEY email (email),
             KEY status (status)
-        ) $charset;");
-        dbDelta("CREATE TABLE $members (
+        ) $charset;",
+                'columns' => array('id','email','display_name','status','consent_source','consent_at','confirm_hash','created_at'),
+                'indexes' => array('PRIMARY'=>array(true, array('id')), 'email'=>array(true, array('email')), 'status'=>array(false, array('status'))),
+            ),
+            'members' => array(
+                'sql' => "CREATE TABLE " . self::table('members') . " (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
             list_id bigint(20) unsigned NOT NULL,
             contact_id bigint(20) unsigned NOT NULL,
@@ -60,9 +69,12 @@ final class Dendrila_Simple_Edit_Mailing
             PRIMARY KEY  (id),
             UNIQUE KEY unique_member (list_id,contact_id),
             KEY contact_id (contact_id)
-        ) $charset;");
-        $reinvites = self::table('reinvites');
-        dbDelta("CREATE TABLE $reinvites (
+        ) $charset;",
+                'columns' => array('id','list_id','contact_id','status','consent_source','consent_at'),
+                'indexes' => array('PRIMARY'=>array(true, array('id')), 'unique_member'=>array(true, array('list_id','contact_id')), 'contact_id'=>array(false, array('contact_id'))),
+            ),
+            'reinvites' => array(
+                'sql' => "CREATE TABLE " . self::table('reinvites') . " (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
             contact_id bigint(20) unsigned NOT NULL,
             list_id bigint(20) unsigned NOT NULL,
@@ -74,8 +86,12 @@ final class Dendrila_Simple_Edit_Mailing
             PRIMARY KEY  (id),
             KEY contact_id (contact_id),
             KEY expires_at (expires_at)
-        ) $charset;");
-        dbDelta("CREATE TABLE $campaigns (
+        ) $charset;",
+                'columns' => array('id','contact_id','list_id','token_hash','permission_source','created_at','expires_at','confirmed_at'),
+                'indexes' => array('PRIMARY'=>array(true, array('id')), 'contact_id'=>array(false, array('contact_id')), 'expires_at'=>array(false, array('expires_at'))),
+            ),
+            'campaigns' => array(
+                'sql' => "CREATE TABLE " . self::table('campaigns') . " (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
             newsletter_id bigint(20) unsigned NOT NULL,
             list_id bigint(20) unsigned NOT NULL,
@@ -90,8 +106,12 @@ final class Dendrila_Simple_Edit_Mailing
             PRIMARY KEY  (id),
             KEY status (status),
             KEY newsletter_id (newsletter_id)
-        ) $charset;");
-        dbDelta("CREATE TABLE $queue (
+        ) $charset;",
+                'columns' => array('id','newsletter_id','list_id','subject','html_body','status','send_at','created_at','started_at','finished_at','locked_until'),
+                'indexes' => array('PRIMARY'=>array(true, array('id')), 'status'=>array(false, array('status')), 'newsletter_id'=>array(false, array('newsletter_id'))),
+            ),
+            'queue' => array(
+                'sql' => "CREATE TABLE " . self::table('queue') . " (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
             campaign_id bigint(20) unsigned NOT NULL,
             contact_id bigint(20) unsigned NOT NULL,
@@ -102,15 +122,140 @@ final class Dendrila_Simple_Edit_Mailing
             PRIMARY KEY  (id),
             UNIQUE KEY unique_delivery (campaign_id,contact_id),
             KEY next_delivery (campaign_id,status)
-        ) $charset;");
-        // Never declare schema ready until legacy unsubscribe history has migrated.
-        if (!Dendrila_Simple_Edit_Suppressions::migrate()) { return; }
-        update_option(self::DB_OPTION, self::DB_VERSION, false);
+        ) $charset;",
+                'columns' => array('id','campaign_id','contact_id','status','error_message','accepted_at','processing_started_at'),
+                'indexes' => array('PRIMARY'=>array(true, array('id')), 'unique_delivery'=>array(true, array('campaign_id','contact_id')), 'next_delivery'=>array(false, array('campaign_id','status'))),
+            ),
+        );
+    }
+
+    /** Check actual columns and complete, ordered indexes, never dbDelta's descriptive return value. */
+    public static function table_ready($table, $columns, $indexes)
+    {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Schema verification must inspect the actual table, not a cached result.
+        $fields = $wpdb->get_results($wpdb->prepare('SHOW FULL COLUMNS FROM %i', $table));
+        if ($wpdb->last_error || !is_array($fields) || array_diff($columns, array_column($fields, 'Field'))) { return false; }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Verify full unique keys; a partial prefix index is not equivalent.
+        $rows = $wpdb->get_results($wpdb->prepare('SHOW INDEX FROM %i', $table));
+        if ($wpdb->last_error || !is_array($rows)) { return false; }
+        $actual = array();
+        foreach ($rows as $row) {
+            $actual[$row->Key_name][(int)$row->Seq_in_index] = $row;
+        }
+        foreach ($indexes as $name => $definition) {
+            if (!isset($actual[$name]) || count($actual[$name]) !== count($definition[1])) { return false; }
+            $parts = $actual[$name];
+            ksort($parts);
+            foreach (array_values($parts) as $position => $part) {
+                if ($part->Column_name !== $definition[1][$position] || (bool)(1 - (int)$part->Non_unique) !== $definition[0] || $part->Sub_part !== null) { return false; }
+            }
+        }
+        return true;
+    }
+
+    /** Convert an existing email column losslessly before dbDelta adds its index. */
+    private static function prepare_email_column()
+    {
+        global $wpdb;
+        $table = self::table('contacts');
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Check existence before migrating an existing table.
+        $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+        if ($wpdb->last_error) { return false; }
+        if ($exists !== $table) { return true; }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Inspect real column collation; dbDelta does not reliably migrate a column charset.
+        $field = $wpdb->get_row($wpdb->prepare('SHOW FULL COLUMNS FROM %i LIKE %s', $table, 'email'));
+        if ($wpdb->last_error) { return false; }
+        if (!$field) { return true; } // dbDelta will add a missing column; verification follows.
+        if ($field->Type === 'varchar(254)' && $field->Collation === 'ascii_general_ci' && $field->Null === 'NO') { return true; }
+        // Refuse to replace or truncate any existing data, including manually
+        // inserted non-ASCII bytes and duplicates under the new collation.
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- One-time lossless migration; never discard existing contact data.
+        $invalid = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM %i WHERE email IS NULL OR LENGTH(email)>254 OR HEX(email) NOT REGEXP %s", $table, '^([2-6][0-9A-F]|7[0-9A-E])*$'));
+        if ($wpdb->last_error || $invalid === null || (int)$invalid !== 0) { return false; }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Check uniqueness before changing collation.
+        $duplicate = $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i GROUP BY CONVERT(email USING ascii) COLLATE ascii_general_ci HAVING COUNT(*) > 1 LIMIT 1', $table));
+        if ($wpdb->last_error || $duplicate !== null) { return false; }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- dbDelta cannot reliably change a column's charset; explicit lossless migration.
+        return $wpdb->query($wpdb->prepare('ALTER TABLE %i MODIFY email varchar(254) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL', $table)) !== false;
+    }
+
+    /** dbDelta ignores index prefix lengths; upgrade a legacy prefix explicitly. */
+    private static function upgrade_email_index()
+    {
+        global $wpdb;
+        $table = self::table('contacts');
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Inspect a legacy index after the email charset migration.
+        $rows = $wpdb->get_results($wpdb->prepare("SHOW INDEX FROM %i WHERE Key_name = %s", $table, 'email'));
+        if ($wpdb->last_error || !is_array($rows) || count($rows) !== 1) { return false; }
+        $index = $rows[0];
+        if ($index->Column_name !== 'email' || (int)$index->Non_unique !== 0 || (int)$index->Seq_in_index !== 1) { return false; }
+        if ($index->Sub_part === null) { return true; }
+        // A single ALTER preserves uniqueness throughout the migration.
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Replace only the recognized legacy unique prefix index.
+        return $wpdb->query($wpdb->prepare('ALTER TABLE %i DROP INDEX email, ADD UNIQUE KEY email (email)', $table)) !== false;
+    }
+
+    private static function email_column_ready()
+    {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Verify actual column width and charset, not only its name.
+        $field = $wpdb->get_row($wpdb->prepare('SHOW FULL COLUMNS FROM %i LIKE %s', self::table('contacts'), 'email'));
+        return !$wpdb->last_error && $field && $field->Type === 'varchar(254)' &&
+            $field->Collation === 'ascii_general_ci' && $field->Null === 'NO';
+    }
+
+    public static function ready()
+    {
+        return get_option(self::DB_OPTION) === self::DB_VERSION && Dendrila_Simple_Edit_Suppressions::ready();
+    }
+
+    public static function install()
+    {
+        global $wpdb;
+        // Revoke the old marker before touching any schema. A failed upgrade
+        // must not enable campaign dispatch or subscription writes.
+        if (get_option(self::DB_OPTION) !== false) { delete_option(self::DB_OPTION); }
+        if (get_option(self::DB_OPTION) !== false) { return false; }
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        $previous = $wpdb->suppress_errors(true);
+        try {
+            if (!self::prepare_email_column()) { return false; }
+            foreach (self::schema($wpdb->get_charset_collate()) as $name => $definition) {
+                dbDelta($definition['sql']);
+                if ($name === 'contacts' && !self::upgrade_email_index()) { return false; }
+                if (!self::table_ready(self::table($name), $definition['columns'], $definition['indexes'])) { return false; }
+            }
+            if (!self::email_column_ready()) { return false; }
+            // Never declare success until all historical opt-outs have migrated
+            // and the suppression table has its real primary key.
+            if (!Dendrila_Simple_Edit_Suppressions::migrate() ||
+                !self::table_ready(Dendrila_Simple_Edit_Suppressions::table(),
+                    array('email_hash','status','reason','first_seen_at','last_consent_at'),
+                    array('PRIMARY'=>array(true,array('email_hash')), 'status'=>array(false,array('status'))))) { return false; }
+            update_option(self::DB_OPTION, self::DB_VERSION, false);
+            return self::ready();
+        } finally {
+            $wpdb->suppress_errors($previous);
+        }
+    }
+
+    public static function schema_notice()
+    {
+        if (current_user_can('manage_options') && !self::ready()) {
+            echo '<div class="notice notice-error"><p>' . esc_html__('Dendrila Simple Edit : le stockage des newsletters n’a pas pu être initialisé. Les envois et nouvelles inscriptions restent désactivés. Vérifiez la base de données et les droits de création/modification des tables, puis rechargez cette page. Ne supprimez pas les tables ou les données existantes.', 'dendrila-simple-edit') . '</p></div>';
+        }
+    }
+
+    private static function valid_email($email)
+    {
+        return is_string($email) && strlen($email) <= 254 && preg_match('/^[!-~]+$/D', $email) && is_email($email);
     }
 
     public static function boot()
     {
         add_action('admin_init', array(__CLASS__, 'maybe_install'));
+        add_action('admin_notices', array(__CLASS__, 'schema_notice'));
         foreach (array('list', 'import', 'prepare', 'start', 'pause', 'test', 'remove',
             'edit_contact', 'reinvite', 'assign_list') as $task) {
             add_action('admin_post_dendrila_simple_edit_ml_' . $task, array(__CLASS__, $task));
@@ -129,7 +274,7 @@ final class Dendrila_Simple_Edit_Mailing
 
     public static function maybe_install()
     {
-        if (current_user_can('manage_options') && get_option(self::DB_OPTION) !== self::DB_VERSION) {
+        if (current_user_can('manage_options') && !self::ready()) {
             self::install();
         }
     }
@@ -159,7 +304,9 @@ final class Dendrila_Simple_Edit_Mailing
             wp_die('Réservé à l’administration.', 'Accès refusé', array('response' => 403));
         }
         check_admin_referer('dendrila_simple_edit_ml_' . $action);
-        if (get_option(self::DB_OPTION) !== self::DB_VERSION) { self::install(); }
+        if (!self::ready() && !self::install()) {
+            wp_die('Le stockage des newsletters est indisponible.', 'Configuration nécessaire', array('response'=>503));
+        }
     }
 
     private static function input($key)
@@ -204,6 +351,7 @@ final class Dendrila_Simple_Edit_Mailing
 
     public static function lists()
     {
+        if (!self::ready()) { return array(); }
         global $wpdb;
         $table = self::table('lists');
         if (current_user_can('manage_options')) {
@@ -232,7 +380,7 @@ final class Dendrila_Simple_Edit_Mailing
 
     private static function owns_list($id)
     {
-        if ($id < 1) { return false; }
+        if (!self::ready() || $id < 1) { return false; }
         if (current_user_can('manage_options')) { return self::list_exists($id); }
         global $wpdb;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Permission/existence must be checked against live custom table.
@@ -253,7 +401,7 @@ final class Dendrila_Simple_Edit_Mailing
             wp_die('Gestion de cette liste non autorisée.', 'Accès refusé', array('response'=>403));
         }
         check_admin_referer('dendrila_simple_edit_ml_' . $action);
-        if (get_option(self::DB_OPTION) !== self::DB_VERSION) {
+        if (!self::ready()) {
             wp_die('Configuration incomplète : demandez la mise à jour du module à l’administrateur.',
                 'Configuration nécessaire',array('response'=>503));
         }
@@ -302,6 +450,7 @@ final class Dendrila_Simple_Edit_Mailing
 
     private static function list_exists($id)
     {
+        if (!self::ready()) { return false; }
         global $wpdb;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Permission/existence must be checked against live custom table.
         return $id > 0 && (bool) $wpdb->get_var($wpdb->prepare(
@@ -313,8 +462,8 @@ final class Dendrila_Simple_Edit_Mailing
         global $wpdb;
         $table = self::table('contacts');
         $email = strtolower(sanitize_email($email));
-        if (!Dendrila_Simple_Edit_Suppressions::ready()) { return false; }
-        if (!is_email($email)) { return false; }
+        if (!self::ready()) { return false; }
+        if (!self::valid_email($email)) { return false; }
         if ($verified && Dendrila_Simple_Edit_Suppressions::is_blocked($email)) { return false; }
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Live custom-table read where a stale result changes eligibility.
         $contact = $wpdb->get_row($wpdb->prepare('SELECT * FROM %i WHERE email=%s', $table, $email));
@@ -389,7 +538,7 @@ final class Dendrila_Simple_Edit_Mailing
         global $wpdb;
         foreach ($unique as $email) {
             $sanitized = strtolower(sanitize_email($email));
-            if (!is_email($sanitized)) { continue; }
+            if (!self::valid_email($sanitized)) { continue; }
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Live custom-table read where a stale result changes eligibility.
             $existing = $wpdb->get_row($wpdb->prepare(
                 'SELECT id,status FROM %i WHERE email=%s', self::table('contacts'), $sanitized));
@@ -429,7 +578,7 @@ final class Dendrila_Simple_Edit_Mailing
         $display_name = sanitize_text_field(self::input('display_name'));
         if (strlen($display_name) > 160) { self::redirect('invalid_contact'); }
         $email = strtolower(sanitize_email(self::input('email')));
-        if (!is_email($email)) { self::redirect('invalid_contact'); }
+        if (!self::valid_email($email)) { self::redirect('invalid_contact'); }
         if ($email !== strtolower($contact->email)) {
             // Editing an e-mail must never transfer the existing opt-in to someone
             // else. It creates a separate pending contact and requires confirmation.
@@ -546,6 +695,7 @@ final class Dendrila_Simple_Edit_Mailing
     /** Explicit, one-time, seven-day subscriber confirmation. No automatic opt-in. */
     public static function reconfirm()
     {
+        if (!self::ready()) { wp_die('Les inscriptions sont momentanément indisponibles.', 'Configuration nécessaire', array('response'=>503)); }
         global $wpdb;
         $raw_rid = isset($_REQUEST['rid']) && is_string($_REQUEST['rid']) ?
             sanitize_text_field(wp_unslash($_REQUEST['rid'])) : '';
@@ -606,7 +756,7 @@ final class Dendrila_Simple_Edit_Mailing
             wp_die('Ce lien a déjà été utilisé.', 'Confirmation',array('response'=>400));
         }
         $members = self::table('members');
-        if (!Dendrila_Simple_Edit_Suppressions::ready() ||
+        if (!self::ready() ||
             !Dendrila_Simple_Edit_Suppressions::reconsent($contact->email)) {
             wp_die('Réabonnement bloqué : historique non migré.', 'Réabonnement',array('response'=>503));
         }
@@ -653,7 +803,7 @@ final class Dendrila_Simple_Edit_Mailing
             wp_die('Envoi de newsletters non autorisé.', 'Accès refusé', array('response' => 403));
         }
         check_admin_referer('dendrila_simple_edit_ml_' . $action);
-        if (get_option(self::DB_OPTION) !== self::DB_VERSION) {
+        if (!self::ready()) {
             wp_die('La configuration des envois doit être terminée par un administrateur.',
                 'Envoi indisponible', array('response' => 503));
         }
@@ -711,7 +861,7 @@ final class Dendrila_Simple_Edit_Mailing
             self::redirect('not_ready');
         }
         $when = self::input('send_at');
-        if (!Dendrila_Simple_Edit_Suppressions::ready()) { self::redirect('not_ready'); }
+        if (!self::ready()) { self::redirect('not_ready'); }
         $timestamp = time() + 15;
         if ($when !== '') {
             $date = DateTimeImmutable::createFromFormat('!Y-m-d\\TH:i', $when, wp_timezone());
@@ -814,6 +964,7 @@ final class Dendrila_Simple_Edit_Mailing
 
     public static function confirm()
     {
+        if (!self::ready()) { wp_die('Les inscriptions sont momentanément indisponibles.', 'Configuration nécessaire', array('response'=>503)); }
         $contact = self::contact_from_token('confirm');
         if (!$contact) {
             wp_die('Lien de confirmation expiré ou invalide.', 'Confirmation', array('response' => 400));
@@ -826,7 +977,7 @@ final class Dendrila_Simple_Edit_Mailing
             wp_die('Lien déjà utilisé ou invalide.', 'Confirmation', array('response' => 400));
         }
         $now = current_time('mysql', true);
-        if (!Dendrila_Simple_Edit_Suppressions::ready() ||
+        if (!self::ready() ||
             !Dendrila_Simple_Edit_Suppressions::reconsent($contact->email)) {
             wp_die('Migration des désinscriptions incomplète.', 'Inscription indisponible', array('response'=>503));
         }
@@ -848,7 +999,7 @@ final class Dendrila_Simple_Edit_Mailing
         $atts = shortcode_atts(array('liste' => 0), $atts, 'dse_newsletter_inscription');
         $id = (int) $atts['liste'];
         if (!Dendrila_Simple_Edit_Modules::enabled('newsletters') || !self::transport_ready() ||
-            !Dendrila_Simple_Edit_Suppressions::ready() || $id < 1 || !self::list_exists($id)) { return ''; }
+            !self::ready() || $id < 1 || !self::list_exists($id)) { return ''; }
         $action = esc_url(admin_url('admin-post.php'));
         $html = '<form method="post" action="' . $action . '">' .
             '<input type="hidden" name="action" value="dendrila_simple_edit_ml_subscribe">' .
@@ -863,6 +1014,7 @@ final class Dendrila_Simple_Edit_Mailing
 
     public static function subscribe()
     {
+        if (!self::ready()) { wp_die('Les inscriptions sont momentanément indisponibles.', 'Configuration nécessaire', array('response'=>503)); }
         $list_id = self::id('list_id');
         if (!self::list_exists($list_id) || !wp_verify_nonce(self::input('_wpnonce'), 'dendrila_simple_edit_ml_subscribe_' . $list_id) ||
             self::input('website') !== '' || self::input('consent') !== '1' || !self::transport_ready()) {
@@ -873,7 +1025,7 @@ final class Dendrila_Simple_Edit_Mailing
         if (get_transient($key)) { wp_die('Veuillez réessayer dans quelques minutes.', 'Inscription', array('response' => 429)); }
         set_transient($key, 1, 10 * MINUTE_IN_SECONDS);
         $email = strtolower(sanitize_email(self::input('email')));
-        if (is_email($email)) {
+        if (self::valid_email($email)) {
             $cid = self::upsert_contact($email, $list_id, false, '', true);
             if ($cid) {
                 global $wpdb;
@@ -894,10 +1046,10 @@ final class Dendrila_Simple_Edit_Mailing
     /** Paid checkout creates a pending opt-in; it never imports a consent as confirmed. */
     public static function request_checkout_confirmation($email, $list_id)
     {
-        if (!Dendrila_Simple_Edit_Suppressions::ready() || !self::transport_ready() ||
+        if (!self::ready() || !self::transport_ready() ||
             !$list_id || !self::list_exists($list_id)) { return false; }
         $email = strtolower(sanitize_email($email));
-        if (!is_email($email)) { return false; }
+        if (!self::valid_email($email)) { return false; }
         $cid = self::upsert_contact($email, $list_id, false, '', true);
         if (!$cid) { return false; }
         global $wpdb;
@@ -973,7 +1125,7 @@ final class Dendrila_Simple_Edit_Mailing
     {
         global $wpdb;
         $campaign_id = (int) $campaign_id;
-        if (!$campaign_id || !self::transport_ready() || !Dendrila_Simple_Edit_Suppressions::ready()) { return; }
+        if (!$campaign_id || !self::transport_ready() || !self::ready()) { return; }
         $ct = self::table('campaigns');
         $qt = self::table('queue');
         $people = self::table('contacts');
@@ -1125,8 +1277,8 @@ final class Dendrila_Simple_Edit_Mailing
         if (!$admin && !(($sender && in_array($section,array('envois','suivi'),true)) ||
             ($manager && $section === 'listes'))) { return; }
         if (!in_array($section, array('listes', 'envois', 'suivi', 'connexion'), true)) { return; }
-        if (get_option(self::DB_OPTION) !== self::DB_VERSION) {
-            if ($admin) { self::install(); } else { return; }
+        if (!self::ready()) {
+            if (!$admin || !self::install()) { return; }
         }
         global $wpdb;
         $lists = self::lists();

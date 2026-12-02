@@ -93,11 +93,15 @@ jobs:
           set -euo pipefail
           wp core download --path="$DSE_WP_ROOT" --version=7.1.5 --skip-content
           wp config create --path="$DSE_WP_ROOT" --dbname=dse_access_test --dbuser=root --dbpass=dse-integration-only --dbhost=127.0.0.1
+          wp config set WP_DEBUG true --raw --path="$DSE_WP_ROOT"
           wp config set DISABLE_WP_CRON true --raw --path="$DSE_WP_ROOT"
           wp config set AUTOMATIC_UPDATER_DISABLED true --raw --path="$DSE_WP_ROOT"
           wp core install --path="$DSE_WP_ROOT" --url=http://127.0.0.1:8098 --title="Plugin access tests" --admin_user=bootstrap --admin_password="$(openssl rand -hex 24)" --admin_email=fixture@example.invalid --skip-email
           mkdir -p "$DSE_WP_ROOT/wp-content/plugins"
           ln -s "$GITHUB_WORKSPACE" "$DSE_WP_ROOT/wp-content/plugins/dendrila-simple-edit"
+          mkdir -p "$DSE_WP_ROOT/wp-content/mu-plugins"
+          cp tests/plugin-access/fixtures/isolation.php "$DSE_WP_ROOT/wp-content/mu-plugins/dse-plugin-access-isolation.php"
+          DSE_SCHEMA_ALLOW_TEST=1 php tests/plugin-access/mailing-schema-integration.php
           DSE_PLUGIN_ACCESS_ALLOW_INSTALL=1 php tests/plugin-access/install-fixtures.php
       - name: Verify plugin permission boundaries and native forms
         run: |
@@ -121,10 +125,12 @@ jobs:
           mkdir -p dist/dendrila-simple-edit
           cp dendrila-simple-edit.php readme.txt LICENSE.txt dist/dendrila-simple-edit/
           cp -R includes assets languages dist/dendrila-simple-edit/
-          (cd dist && zip -qr ../dendrila-simple-edit-0.0.2.zip dendrila-simple-edit)
-          unzip -t dendrila-simple-edit-0.0.2.zip
-          test "$(unzip -Z1 dendrila-simple-edit-0.0.2.zip | grep -c '^dendrila-simple-edit/dendrila-simple-edit.php$')" -eq 1
-          if unzip -Z1 dendrila-simple-edit-0.0.2.zip | grep -E '(^|/)(tests|docs|\.git|\.github)/'; then
+          version=$(sed -n 's/^ \* Version: //p' dendrila-simple-edit.php)
+          archive="dendrila-simple-edit-$version.zip"
+          (cd dist && zip -qr "../$archive" dendrila-simple-edit)
+          unzip -t "$archive"
+          test "$(unzip -Z1 "$archive" | grep -c '^dendrila-simple-edit/dendrila-simple-edit.php$')" -eq 1
+          if unzip -Z1 "$archive" | grep -Ei '(^|/)(tests|docs|wordpressorg-assets|\.git|\.github)/|(^|/)(icon-[0-9]+x[0-9]+|banner-[0-9]+x[0-9]+|screenshot-[0-9]+)\.(png|jpe?g|gif|webp)$'; then
             echo 'Unexpected development files in the installable archive' >&2
             exit 1
           fi
@@ -132,6 +138,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dendrila-simple-edit-installation
-          path: dendrila-simple-edit-0.0.2.zip
+          path: dendrila-simple-edit-*.zip
           if-no-files-found: error
           retention-days: 14
