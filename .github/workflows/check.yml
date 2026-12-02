@@ -55,6 +55,9 @@ jobs:
           node tests/navigation-drag.js
           node tests/navigation-mobile.js
           node tests/admin-actions.js
+      - name: Verify fail-closed authorization without debug_backtrace
+        if: matrix.php != '7.4'
+        run: php -d disable_functions=debug_backtrace tests/plugin-access/disabled-backtrace.php
   integration:
     name: WordPress plugin access
     runs-on: ubuntu-latest

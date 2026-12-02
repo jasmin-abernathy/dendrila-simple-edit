@@ -217,8 +217,13 @@ final class Dendrila_Simple_Edit_Approvals
         if (isset($notices[$message])) {
             echo '<p class="notice notice-info" role="status">' . esc_html($notices[$message]) . '</p>';
         }
+        // Restrict the query to pending proposals; never scan all editorial posts in PHP.
+        // Core caches query results and primes the required post metadata. Terms are not rendered here.
         $posts = get_posts(array('post_type' => array('page','post'),
             'post_status' => array('publish', 'draft'), 'posts_per_page' => 100,
+            'no_found_rows' => true, 'cache_results' => true,
+            'update_post_meta_cache' => true, 'update_post_term_cache' => false,
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Bounded exact match on the indexed WordPress meta_key; proposal content is not searched or sorted as metadata.
             'meta_key' => self::PENDING, 'orderby' => 'modified', 'order' => 'DESC'));
         echo '<section class="dendrila-simple-edit-card"><h3>Pages et articles en attente</h3>';
         $count = 0;

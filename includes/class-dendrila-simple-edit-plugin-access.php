@@ -40,6 +40,9 @@ final class Dendrila_Simple_Edit_Plugin_Access
      */
     public static function origin_plugin($registration = '')
     {
+        // A host may disable this PHP function. Never infer ownership in that case.
+        if (!function_exists('debug_backtrace')) { return ''; }
+        // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Runtime authorization: identify the actual registration/capability caller. No arguments, logging, debug output or persistent storage.
         $trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 40);
         if ($registration !== '') {
             if (!in_array($registration, array('register_post_type', 'register_taxonomy',
@@ -104,6 +107,8 @@ final class Dendrila_Simple_Edit_Plugin_Access
     {
         // Use the complete stack: a wrapper depth must not conceal the actual
         // unselected callback. Core files and Simple Edit have no plugin owner.
+        if (!function_exists('debug_backtrace')) { return true; } // Fail closed: no permission expansion.
+        // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Runtime authorization: reject an unselected plugin anywhere in the caller chain. No arguments, logging, debug output or persistent storage.
         foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
             $owner = self::file_owner(isset($frame['file']) ? $frame['file'] : '');
             if ($owner !== '' && !Dendrila_Simple_Edit_Admin_Access::is_selected($owner)) {

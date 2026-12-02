@@ -176,7 +176,7 @@ final class Dendrila_Simple_Edit_Mailing
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Check uniqueness before changing collation.
         $duplicate = $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i GROUP BY CONVERT(email USING ascii) COLLATE ascii_general_ci HAVING COUNT(*) > 1 LIMIT 1', $table));
         if ($wpdb->last_error || $duplicate !== null) { return false; }
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- dbDelta cannot reliably change a column's charset; explicit lossless migration.
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange -- Versioned, preflight-validated migration of this plugin's own table; dbDelta does not reliably change a column charset. Required for the 767-byte InnoDB limit.
         return $wpdb->query($wpdb->prepare('ALTER TABLE %i MODIFY email varchar(254) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL', $table)) !== false;
     }
 
@@ -192,7 +192,7 @@ final class Dendrila_Simple_Edit_Mailing
         if ($index->Column_name !== 'email' || (int)$index->Non_unique !== 0 || (int)$index->Seq_in_index !== 1) { return false; }
         if ($index->Sub_part === null) { return true; }
         // A single ALTER preserves uniqueness throughout the migration.
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Replace only the recognized legacy unique prefix index.
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange -- Versioned migration of this plugin's recognized legacy unique prefix index. dbDelta ignores index prefix lengths; one ALTER preserves uniqueness.
         return $wpdb->query($wpdb->prepare('ALTER TABLE %i DROP INDEX email, ADD UNIQUE KEY email (email)', $table)) !== false;
     }
 
