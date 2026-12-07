@@ -72,7 +72,8 @@ fi
 [[ -n "${SVN_PASSWORD:-}" ]] || { echo 'SVN_PASSWORD is missing; nothing has been published.' >&2; exit 1; }
 # Recheck current public version and destination tag immediately before the commit.
 [[ "$(svn_read cat "$url/trunk/readme.txt" | sed -n 's/^Stable tag: *//p' | tr -d '\r')" == "$current" ]] || { echo 'SVN trunk changed during preparation' >&2; exit 1; }
-if svn_read ls "$url/tags/" | grep -Fxq "$version/"; then echo 'SVN tag created concurrently; aborting' >&2; exit 1; fi
+latest_tags=$(svn_read ls "$url/tags/")
+if grep -Fxq "$version/" <<< "$latest_tags"; then echo 'SVN tag created concurrently; aborting' >&2; exit 1; fi
 printf '%s\n' "$SVN_PASSWORD" | svn commit --username juliane16 --password-from-stdin --non-interactive --no-auth-cache trunk "tags/$version" assets -m "Release Dendrila Simple Edit $version"
 unset SVN_PASSWORD
 svn_read export --quiet "$url/tags/$version" "$tmp/published"

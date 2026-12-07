@@ -1,5 +1,6 @@
 name: WordPress Plugin Check (packaged archive)
 on:
+  workflow_call:
   push:
     branches: [main]
     paths:
