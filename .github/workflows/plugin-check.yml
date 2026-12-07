@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Assemble the exact installable tree
@@ -29,11 +29,11 @@ jobs:
           cp -R includes assets languages dist/dendrila-simple-edit/
       - name: Official WordPress Plugin Check (report all findings)
         id: plugin_check
-        continue-on-error: true
-        uses: wordpress/plugin-check-action@v1
+        uses: wordpress/plugin-check-action@10857da14b6c2246d15402b3e69f777edcf8c12e # v1.1.9
         with:
           build-dir: './dist/dendrila-simple-edit'
           slug: dendrila-simple-edit
+          strict: 'true'
       - name: Surface audit outcome
         if: ${{ always() }}
         shell: bash

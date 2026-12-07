@@ -1,0 +1,65 @@
+name: WordPress.org SVN release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Exact X.Y.Z version from plugin header and readme.txt'
+        required: true
+        type: string
+      publish:
+        description: 'Commit to WordPress.org (unchecked = verify only)'
+        required: true
+        type: boolean
+        default: false
+      description_reviewed:
+        description: 'Public readme Description and release notes reviewed'
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wordpressorg-simple-edit
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'jasmin-abernathy/dendrila-simple-edit' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Require reviewed description and successful checks on this exact commit
+        if: inputs.publish
+        env:
+          REVIEWED: ${{ inputs.description_reviewed }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED" == true ]] || { echo 'Review public readme Description and release notes first.' >&2; exit 1; }
+          for workflow in check.yml plugin-check.yml; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&per_page=30" |
+              jq -e --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main")][0] | .status == "completed" and .conclusion == "success"' >/dev/null ||
+              { echo "$workflow must pass on this exact main commit." >&2; exit 1; }
+          done
+      - name: Check tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v svn || { sudo apt-get update -qq && sudo apt-get install -y subversion; }
+          command -v rsync
+          bash -n tools/wordpressorg-release.sh
+      - name: Verify package or prepare dry run (no credentials)
+        if: '!inputs.publish'
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: bash tools/wordpressorg-release.sh verify "$RELEASE_VERSION"
+      - name: Publish to the official Simple Edit SVN repository
+        if: inputs.publish
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+        run: bash tools/wordpressorg-release.sh publish "$RELEASE_VERSION"

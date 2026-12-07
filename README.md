@@ -1,11 +1,11 @@
 # Dendrila Simple Edit pour WordPress
 
-Dendrila Simple Edit donne à chaque rôle WordPress un espace de travail pour modifier les contenus qui lui sont confiés. L’administrateur choisit les types de contenus, les modules et les actions autorisées. La version de laboratoire est **0.0.2**, pour WordPress 6.5 ou ultérieur et PHP 7.4 ou ultérieur.
+Dendrila Simple Edit donne à chaque rôle WordPress un espace de travail pour modifier les contenus qui lui sont confiés. L’administrateur choisit les types de contenus, les modules et les actions autorisées. L’extension est disponible dans le [répertoire officiel WordPress.org](https://wordpress.org/plugins/dendrila-simple-edit/), à partir de WordPress 6.5 et PHP 7.4. Première version publique : **0.0.6**.
 
 ## Installation et premier essai
 
-1. Sur un site de test, installer le ZIP **dendrila-simple-edit-installation** fourni par le [workflow de vérification](https://github.com/jasmin-abernathy/dendrila-simple-edit/actions/workflows/check.yml). Télécharger l’artefact d’une exécution réussie et en extraire le ZIP installable.
-2. Dans **Extensions → Ajouter une extension → Téléverser**, choisir ce ZIP et activer l’extension. Avant de remplacer une version existante, sauvegarder les fichiers et la base, notamment si des listes de diffusion existent.
+1. Dans **Extensions → Ajouter une extension**, rechercher **Dendrila Simple Edit** dans le répertoire WordPress et installer l’extension. Le [ZIP officiel](https://downloads.wordpress.org/plugin/dendrila-simple-edit.latest-stable.zip) est aussi disponible pour une installation manuelle.
+2. Activer l’extension. Avant de remplacer une version existante, sauvegarder les fichiers et la base, notamment si des listes de diffusion existent.
 3. Ouvrir **Modifier mon site** et suivre les cinq étapes de configuration. Activer les modules utiles et attribuer les actions aux rôles concernés. Une mise à jour conserve les réglages. L’assistant peut être rouvert depuis les réglages des modules.
 4. Avec un compte de test du rôle choisi, préparer une modification et vérifier le circuit de validation ainsi que le résultat sur le site.
 
@@ -29,5 +29,7 @@ L’accès porte sur les fonctions du plugin choisi : une extension de gestion d
 Certaines extensions nécessitent une adaptation : contrôles directs du rôle administrateur, initialisation conditionnelle avant le chargement de Simple Edit, permissions internes supplémentaires non représentées dans leurs menus, formulaires partageant un groupe de réglages WordPress ou service externe. Une extension complémentaire peut nécessiter de sélectionner aussi son plugin parent. Les réglages partagés restent réservés à l’administration ; aucune permission générale n’est ajoutée pour contourner ces cas.
 
 Le [descriptif livré avec l’extension](readme.txt) détaille les prérequis, les données stockées et les limites. Le [bilan de la version 0.0.1](docs/RELEASE-AUDIT-0.0.1.md) et le [protocole pour un site pilote](docs/ESSAI-SITE-LIVE.md) distinguent les contrôles isolés des essais avec les extensions d’un site réel.
+
+Pour les versions de développement, le [workflow de vérification](https://github.com/jasmin-abernathy/dendrila-simple-edit/actions/workflows/check.yml) fournit un artefact ZIP installable. Le [guide de publication WordPress.org](docs/WORDPRESSORG-RELEASE.md) décrit les contrôles et la procédure de mise en ligne.
 
 [Présentation du projet](https://dendrila.lepotager.org/projets/simple-edit/) · [Signaler un problème](https://github.com/jasmin-abernathy/dendrila-simple-edit/issues) · [Licence GPL v2 ou ultérieure](LICENSE.txt)
