@@ -280,6 +280,7 @@ final class Dendrila_Simple_Edit_Elementor
         $document->delete_meta(\Elementor\Core\Base\Document::CACHE_META_KEY);
         \Elementor\Core\Files\CSS\Post::create($post->ID)->delete();
         update_post_meta($post->ID, '_dendrila_simple_edit_last_edit', time());
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Notify integrations using Elementor's existing save hook.
         do_action('elementor/editor/after_save', $post->ID, json_decode($changes['after'], true));
         return 'saved';
     }

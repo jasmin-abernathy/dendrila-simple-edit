@@ -175,11 +175,11 @@ final class Dendrila_Simple_Edit_Media
         $ids = self::accessible_ids();
         $current = $value !== '' ? (int) $value : 0;
         $editable = $current && self::allowed_image($current);
-        $description = $current && !$editable ? ' aria-describedby="' . esc_attr($id . '-help') . '"' : '';
         echo '<div class="dendrila-simple-edit-photo-editor" data-dendrila-simple-edit-photo-picker>';
         $name = $name ?? 'dendrila_simple_edit_fields[' . $key . ']';
-        echo '<select id="' . esc_attr($id) . '" name="' . esc_attr($name) . '"' .
-            $description . ' data-dendrila-simple-edit-photo-select>';
+        echo '<select id="' . esc_attr($id) . '" name="' . esc_attr($name) . '"';
+        if ($current && !$editable) { echo ' aria-describedby="' . esc_attr($id . '-help') . '"'; }
+        echo ' data-dendrila-simple-edit-photo-select>';
         if ($allow_clear || !$current) {
             echo '<option value="">' . ($allow_clear ? 'Aucune image' : 'Conserver l’image actuelle') . '</option>';
         }
