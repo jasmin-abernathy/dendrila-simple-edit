@@ -114,6 +114,14 @@ jobs:
           php tests/plugin-access/http-integration.php
           php tests/plugin-access/mailing-sql-integration.php
           php tests/plugin-access/gutenberg-integration.php
+      - name: Verify native Elementor data and Simple Edit fields
+        run: |
+          elementor_zip="$RUNNER_TEMP/elementor.4.4.2.zip"
+          curl --fail --silent --show-error --location --retry 2 --max-time 60 \
+            "https://downloads.wordpress.org/plugin/elementor.4.4.2.zip" -o "$elementor_zip"
+          printf '%s  %s\n' 'e767e637b89254293a219d4a3e3f2db0140e392de18b027df1585cf90c4a3ed5' "$elementor_zip" | sha256sum --check
+          wp plugin install "$elementor_zip" --activate --path="$DSE_WP_ROOT"
+          php tests/plugin-access/elementor-integration.php
   package:
     name: Installation ZIP
     needs: [php, integration]

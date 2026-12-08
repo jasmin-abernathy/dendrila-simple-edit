@@ -37,6 +37,7 @@ final class Dendrila_Simple_Edit_Post_Editor
     {
         add_action('admin_post_dendrila_simple_edit_post_permissions', array(__CLASS__, 'configure'));
         add_action('admin_post_dendrila_simple_edit_post_save', array(__CLASS__, 'save'));
+        add_action('admin_post_dendrila_simple_edit_elementor_save', array(__CLASS__, 'save_elementor'));
         add_action('admin_post_dendrila_simple_edit_post_create', array(__CLASS__, 'create'));
         add_filter('post_thumbnail_html', array(__CLASS__, 'thumbnail_html'), 10, 3);
         add_filter('the_content', array(__CLASS__, 'apply_frontend_colors'), 20);
@@ -98,7 +99,7 @@ final class Dendrila_Simple_Edit_Post_Editor
         if (!$post || !in_array($post->post_type, array('page', 'post'), true) ||
             (string) $post->post_password !== '') { return false; }
         if (self::own_created($post)) { return $post; }
-        if (!self::compatible($post)) { return false; }
+        if (!self::compatible($post) && !Dendrila_Simple_Edit_Elementor::uses_layout($post)) { return false; }
         if (current_user_can('manage_options') && in_array($post->post_status, array('publish','draft'), true)) { return $post; }
         if (!self::can_modify($post->post_type)) { return false; }
         return $post->post_status === 'publish' ? $post : false;
@@ -256,6 +257,39 @@ final class Dendrila_Simple_Edit_Post_Editor
             self::redirect('submitted', (int)$id);
         }
         self::redirect('created', (int) $id);
+    }
+
+    public static function save_elementor()
+    {
+        $id = isset($_POST['dendrila_simple_edit_paged_id']) && is_string($_POST['dendrila_simple_edit_paged_id']) ?
+            absint(wp_unslash($_POST['dendrila_simple_edit_paged_id'])) : 0;
+        check_admin_referer('dendrila_simple_edit_elementor_save_' . $id);
+        $post = self::permitted_post($id);
+        if (!$post || !Dendrila_Simple_Edit_Elementor::uses_layout($post) ||
+            (!self::can_modify($post->post_type) && !self::own_created($post))) {
+            self::redirect('forbidden');
+        }
+        $expected = isset($_POST['dendrila_simple_edit_paged_version']) && is_string($_POST['dendrila_simple_edit_paged_version']) ?
+            sanitize_text_field(wp_unslash($_POST['dendrila_simple_edit_paged_version'])) : '';
+        if (!hash_equals(Dendrila_Simple_Edit_Elementor::fingerprint($post), $expected)) { self::redirect('conflict', $id); }
+
+        $title = isset($_POST['dendrila_simple_edit_paged_title']) && is_string($_POST['dendrila_simple_edit_paged_title']) ?
+            sanitize_text_field(wp_unslash($_POST['dendrila_simple_edit_paged_title'])) : '';
+        if ($title === '' || (function_exists('mb_strlen') ? mb_strlen($title) : strlen($title)) > 180) {
+            self::redirect('invalid_elementor', $id);
+        }
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validate each submitted control against the stored layout and sanitize by field type.
+        $values = isset($_POST['dendrila_simple_edit_elementor']) ? wp_unslash($_POST['dendrila_simple_edit_elementor']) : array();
+        $changes = Dendrila_Simple_Edit_Elementor::changes($post, $values);
+        if ($changes === false) { self::redirect('invalid_elementor', $id); }
+        if (!$changes['values'] && $title === $post->post_title) { self::redirect('unchanged', $id); }
+
+        if ((Dendrila_Simple_Edit_Approvals::required($post->post_type) && !current_user_can('manage_options')) ||
+            !Dendrila_Simple_Edit_Elementor::editable_document($post)) {
+            $submitted = Dendrila_Simple_Edit_Approvals::submit($post, $title, '', null, null, null, $changes['values']);
+            self::redirect($submitted ? 'submitted' : 'error', $id);
+        }
+        self::redirect(Dendrila_Simple_Edit_Elementor::apply($post, $changes, $title), $id);
     }
 
     public static function save()
@@ -422,7 +456,7 @@ final class Dendrila_Simple_Edit_Post_Editor
                 'has_password'=>false, 'posts_per_page'=>-1, 'update_post_term_cache'=>false, 'orderby'=>'modified', 'order'=>'DESC'));
             foreach ($available as $candidate) {
                 if (!$candidate || $candidate->post_password !== '') { continue; }
-                if (self::compatible($candidate)) { $ids[] = (int)$candidate->ID; }
+                if (self::compatible($candidate) || Dendrila_Simple_Edit_Elementor::uses_layout($candidate)) { $ids[] = (int)$candidate->ID; }
                 elseif (current_user_can('manage_options')) { $protected[] = $candidate; }
             }
         }
@@ -438,7 +472,7 @@ final class Dendrila_Simple_Edit_Post_Editor
                 'update_post_term_cache' => false,
             ));
             foreach ($created as $candidate) {
-                if (self::own_created($candidate) && self::compatible($candidate)) {
+                if (self::own_created($candidate) && (self::compatible($candidate) || Dendrila_Simple_Edit_Elementor::uses_layout($candidate))) {
                     $ids[] = (int) $candidate->ID;
                 }
             }
@@ -485,7 +519,8 @@ final class Dendrila_Simple_Edit_Post_Editor
             'permissions' => 'Autorisations mises à jour.',
             'submitted' => 'Proposition envoyée. Le site public n’a pas changé ; la validation est en attente.',
             'forbidden' => 'Ce contenu ne peut pas être modifié ici.', 'conflict' => 'Cette page a changé depuis votre ouverture : rechargez-la.',
-            'unchanged' => 'Aucun changement.', 'error' => 'Enregistrement impossible.');
+            'unchanged' => 'Aucun changement.', 'error' => 'Enregistrement impossible.',
+            'invalid_elementor' => 'Vérifiez le titre et les contenus Elementor saisis.');
         if (isset($notices[$notice])) { echo '<p class="notice notice-info" role="status">' . esc_html($notices[$notice]) . '</p>'; }
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only GET navigation or notice; no state change.
         $selected = isset($_GET['dendrila_simple_edit_paged_id']) ? absint($_GET['dendrila_simple_edit_paged_id']) : 0;
@@ -493,11 +528,20 @@ final class Dendrila_Simple_Edit_Post_Editor
         $shown = 0;
         foreach ($ids as $id) {
             $post = self::permitted_post($id);
-            if (!$post || $post->post_type !== $type || !self::compatible($post)) { continue; }
+            if (!$post || $post->post_type !== $type) { continue; }
+            $elementor = Dendrila_Simple_Edit_Elementor::uses_layout($post);
+            if (!$elementor && !self::compatible($post)) { continue; }
             $shown++;
             // One editor per accordion, so opening a page never requires another navigation.
             echo '<details class="dendrila-simple-edit-card dendrila-simple-edit-post-item" id="dendrila-simple-edit-item-' . (int) $id . '"' .
                 ($selected === $id ? ' open' : '') . '>';
+            if ($elementor) {
+                echo '<summary>' . esc_html($post->post_title) . ' <span class="dendrila-simple-edit-status">Elementor' .
+                    ($post->post_status === 'draft' ? ' · brouillon' : '') . '</span></summary>';
+                Dendrila_Simple_Edit_Elementor::render($post);
+                echo '</details>';
+                continue;
+            }
             $block_page = Dendrila_Simple_Edit_Gutenberg::uses_block_fields($post->post_content);
             $sources = Dendrila_Simple_Edit_Gutenberg::shortcode_sources($post->post_content);
             $shortcodes = $sources['fields'];

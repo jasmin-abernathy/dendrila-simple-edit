@@ -120,6 +120,7 @@ $root = is_dir($repo_root . '/updated/dendrila-simple-edit/includes') ?
     $repo_root . '/updated/dendrila-simple-edit/includes/' : $repo_root . '/includes/';
 require_once $root.'class-dendrila-simple-edit-gutenberg.php';
 require_once $root.'class-dendrila-simple-edit-post-editor.php';
+require_once $root.'class-dendrila-simple-edit-elementor.php';
 require_once $root.'class-dendrila-simple-edit-mailing.php';
 require_once $root.'class-dendrila-simple-edit-woo-mailing.php';
 // Global type selection must constrain creation by delegated user, but never administrator.

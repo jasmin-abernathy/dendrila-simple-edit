@@ -19,6 +19,7 @@ Features:
 
 * Guided editing by content type (pages, posts and events), with permissions per WordPress role, safe content blocks, image selection and optional approval before publication. Administrators keep their native access.
 * Safe, selective Gutenberg editing: edit text fragments in supported paragraphs, headings, list items, buttons and image captions without reserializing the surrounding group, theme or WooCommerce blocks. Link targets, inline formatting and unsupported blocks are preserved.
+* Elementor pages and posts are detected automatically. Edit the WordPress title and supported widget content, including text, links and images, with the site's editing and approval permissions. Users with native access can open Elementor from the same entry.
 * Role-based permissions with a five-step wizard shown on first installation only (never automatically on update or reactivation), inline mailing-list creation and an optional manual configuration review without erasing contacts or lists.
 * Compact administration settings: enable or disable modules (including newsletters) independently, manage content types and media under Content, and configure per-role permissions in collapsible groups.
 * Select additional active plugins under Permissions > Plugin access for the Simple Editing role. Registered plugin menus, owned custom content, dedicated Settings API forms and plugin permission checks are supported without assigning the administrator role or permanent global capabilities.
@@ -31,7 +32,7 @@ Features:
 * Shortcodes [dse_text field="phone"] and [dse_newsletter_inscription liste="1"].
 * Green-themed administration and a support link displayed only in the plugin's administration, not on public pages.
 
-Builder compatibility: content created by Divi and other page builders is not automatically rewritten. Unsupported layouts are intentionally excluded from delegated edits. Access and compatibility must be tested on the site's own plugins and themes.
+Builder compatibility: Elementor's guided editor preserves layouts, styles and settings of other widgets. Use the native editor for dynamic fields, custom widgets and design controls. Content created by Divi and other page builders is not automatically rewritten. Access and compatibility should be tested on the site's own plugins and themes.
 
 == External services and privacy ==
 
