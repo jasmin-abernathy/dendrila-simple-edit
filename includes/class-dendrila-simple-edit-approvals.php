@@ -80,16 +80,18 @@ final class Dendrila_Simple_Edit_Approvals
     }
 
     /** Store a proposal without altering the published page or article. */
-    public static function submit($post, $title, $body, $target_status = null, $image = null, $shortcodes = null)
+    public static function submit($post, $title, $body, $target_status = null, $image = null, $shortcodes = null, $elementor = null)
     {
         if (!$post || !in_array($post->post_type, array('page','post'), true) ||
-            (!self::required($post->post_type) && $shortcodes === null) || !is_string($title) || !is_string($body)) {
+            (!self::required($post->post_type) && $shortcodes === null && $elementor === null) ||
+            !is_string($title) || !is_string($body)) {
             return false;
         }
         $status = $target_status === 'publish' ? 'publish' : $post->post_status;
         if (!in_array($status, array('draft','publish'), true)) { return false; }
         $proposal = array(
-            'origin' => Dendrila_Simple_Edit_Post_Editor::fingerprint($post),
+            'origin' => $elementor === null ? Dendrila_Simple_Edit_Post_Editor::fingerprint($post) :
+                Dendrila_Simple_Edit_Elementor::fingerprint($post),
             'title' => $title,
             'body' => $body,
             'target_status' => $status,
@@ -98,6 +100,7 @@ final class Dendrila_Simple_Edit_Approvals
             'created_at' => current_time('mysql', true),
         );
         if ($shortcodes !== null) { $proposal['shortcodes'] = $shortcodes; }
+        if ($elementor !== null) { $proposal['elementor'] = $elementor; }
         $existing = get_post_meta($post->ID, self::PENDING, true);
         if ($existing === $proposal) { return true; }
         // WordPress unslashes metadata; Gutenberg block JSON needs its escaping preserved.
@@ -106,6 +109,10 @@ final class Dendrila_Simple_Edit_Approvals
 
     private static function can_review_proposal($post, $proposal)
     {
+        if (is_array($proposal) && isset($proposal['elementor'])) {
+            return (current_user_can('manage_options') || self::can_approve($post->post_type)) &&
+                Dendrila_Simple_Edit_Elementor::editable_document($post);
+        }
         if (is_array($proposal) && isset($proposal['shortcodes'])) {
             return current_user_can('manage_options') ||
                 (self::can_approve($post->post_type) && current_user_can('edit_post', $post->ID));
@@ -125,9 +132,11 @@ final class Dendrila_Simple_Edit_Approvals
         if (!$post || !self::can_review_proposal($post, $proposal)) {
             wp_die('Validation non autorisée.', 'Accès refusé', array('response' => 403));
         }
+        $elementor = is_array($proposal) && isset($proposal['elementor']);
+        $origin = $elementor ? Dendrila_Simple_Edit_Elementor::fingerprint($post) :
+            Dendrila_Simple_Edit_Post_Editor::fingerprint($post);
         if (!is_array($proposal) || !isset($proposal['origin'], $proposal['title'], $proposal['body'], $proposal['target_status']) ||
-            !is_string($proposal['origin']) || !hash_equals(
-                Dendrila_Simple_Edit_Post_Editor::fingerprint($post), $proposal['origin'])) {
+            !is_string($proposal['origin']) || !hash_equals($origin, $proposal['origin'])) {
             self::redirect('conflict');
         }
         $decision = isset($_POST['dendrila_simple_edit_approval_decision']) ?
@@ -135,7 +144,14 @@ final class Dendrila_Simple_Edit_Approvals
         if (!in_array($decision, array('approve', 'reject'), true)) {
             wp_die('Décision invalide.', 'Requête incorrecte', array('response' => 400));
         }
-        if ($decision === 'approve') {
+        if ($decision === 'approve' && $elementor) {
+            $changes = Dendrila_Simple_Edit_Elementor::changes($post, $proposal['elementor']);
+            if ($changes === false) { self::redirect('invalid'); }
+            $result = Dendrila_Simple_Edit_Elementor::apply($post, $changes, $proposal['title']);
+            if (!in_array($result, array('saved', 'unchanged'), true)) {
+                self::redirect($result === 'conflict' ? 'conflict' : 'error');
+            }
+        } elseif ($decision === 'approve') {
             $source = isset($proposal['shortcodes']) ?
                 Dendrila_Simple_Edit_Gutenberg::replace_shortcodes($post->post_content, $proposal['shortcodes']) : $post->post_content;
             if ($source === false) { self::redirect('invalid'); }
@@ -244,8 +260,17 @@ final class Dendrila_Simple_Edit_Approvals
                     }
                 }
             }
-            echo '<details><summary>Lire le contenu proposé</summary><div class="dendrila-simple-edit-preview">' .
-                wp_kses_post($pending['body']) . '</div></details>';
+            if (isset($pending['elementor']) && is_array($pending['elementor'])) {
+                echo '<details><summary>Lire les modifications Elementor</summary><dl>';
+                foreach (Dendrila_Simple_Edit_Elementor::describe_changes($post, $pending['elementor']) as $field) {
+                    echo '<dt>' . esc_html($field['label']) . '</dt><dd>Actuel <code>' . esc_html($field['before']) .
+                        '</code><br>Proposé <code>' . esc_html($field['after']) . '</code></dd>';
+                }
+                echo '</dl></details>';
+            } else {
+                echo '<details><summary>Lire le contenu proposé</summary><div class="dendrila-simple-edit-preview">' .
+                    wp_kses_post($pending['body']) . '</div></details>';
+            }
             echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
             echo '<input type="hidden" name="action" value="dendrila_simple_edit_approve_content">';
             echo '<input type="hidden" name="dendrila_simple_edit_approval_post" value="' . (int) $post->ID . '">';

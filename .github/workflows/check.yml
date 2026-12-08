@@ -114,6 +114,10 @@ jobs:
           php tests/plugin-access/http-integration.php
           php tests/plugin-access/mailing-sql-integration.php
           php tests/plugin-access/gutenberg-integration.php
+      - name: Verify native Elementor data and Simple Edit fields
+        run: |
+          wp plugin install elementor --version=4.4.2 --activate --path="$DSE_WP_ROOT"
+          php tests/plugin-access/elementor-integration.php
   package:
     name: Installation ZIP
     needs: [php, integration]

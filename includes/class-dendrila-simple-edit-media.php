@@ -170,15 +170,19 @@ final class Dendrila_Simple_Edit_Media
             array('loading' => 'lazy', 'decoding' => 'async'));
     }
 
-    public static function render_picker($key, $value, $id)
+    public static function render_picker($key, $value, $id, $name = null, $allow_clear = true)
     {
         $ids = self::accessible_ids();
         $current = $value !== '' ? (int) $value : 0;
         $editable = $current && self::allowed_image($current);
+        $description = $current && !$editable ? ' aria-describedby="' . esc_attr($id . '-help') . '"' : '';
         echo '<div class="dendrila-simple-edit-photo-editor" data-dendrila-simple-edit-photo-picker>';
-        echo '<select id="' . esc_attr($id) . '" name="dendrila_simple_edit_fields[' . esc_attr($key) .
-            ']" aria-describedby="' . esc_attr($id . '-help') . '" data-dendrila-simple-edit-photo-select>';
-        echo '<option value="">Aucune image</option>';
+        $name = $name ?? 'dendrila_simple_edit_fields[' . $key . ']';
+        echo '<select id="' . esc_attr($id) . '" name="' . esc_attr($name) . '"' .
+            $description . ' data-dendrila-simple-edit-photo-select>';
+        if ($allow_clear || !$current) {
+            echo '<option value="">' . ($allow_clear ? 'Aucune image' : 'Conserver l’image actuelle') . '</option>';
+        }
         if ($current && !$editable) {
             // Keep the old selection in the HTML; never accidentally erase it.
             echo '<option value="' . esc_attr((string) $current) . '" selected>' .
@@ -195,15 +199,19 @@ final class Dendrila_Simple_Edit_Media
         echo '<div class="dendrila-simple-edit-photo-picker-actions">';
         echo '<button type="button" class="button button-secondary" data-dendrila-simple-edit-photo-open hidden>' .
             'Choisir ou importer une image</button>';
-        echo '<button type="button" class="button button-link-delete" data-dendrila-simple-edit-photo-clear hidden>' .
-            'Retirer cette image</button></div>';
+        if ($allow_clear) {
+            echo '<button type="button" class="button button-link-delete" data-dendrila-simple-edit-photo-clear hidden>' .
+                'Retirer cette image</button>';
+        }
+        echo '</div>';
         echo '<div class="dendrila-simple-edit-image-preview" data-dendrila-simple-edit-photo-preview>';
         if ($current && wp_attachment_is_image($current)) {
             echo wp_get_attachment_image($current, 'thumbnail', false, array('loading' => 'lazy'));
         }
         echo '</div>';
         if ($current && !$editable) {
-            echo '<p class="description">L’image actuelle reste affichée. Vous pouvez choisir une autre image autorisée.</p>';
+            echo '<p id="' . esc_attr($id . '-help') .
+                '" class="description">L’image actuelle reste affichée. Vous pouvez choisir une autre image autorisée.</p>';
         }
         echo '</div>';
     }

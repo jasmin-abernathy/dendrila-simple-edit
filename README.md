@@ -28,6 +28,8 @@ L’accès porte sur les fonctions du plugin choisi : une extension de gestion d
 
 Certaines extensions nécessitent une adaptation : contrôles directs du rôle administrateur, initialisation conditionnelle avant le chargement de Simple Edit, permissions internes supplémentaires non représentées dans leurs menus, formulaires partageant un groupe de réglages WordPress ou service externe. Une extension complémentaire peut nécessiter de sélectionner aussi son plugin parent. Les réglages partagés restent réservés à l’administration ; aucune permission générale n’est ajoutée pour contourner ces cas.
 
+Les pages et articles construits avec Elementor apparaissent automatiquement dans leurs rubriques. L’édition guidée couvre les contenus pris en charge dans les widgets classiques et atomiques, dont des titres, textes, libellés, liens et images. Le bouton **Ouvrir dans Elementor** donne accès aux autres réglages aux comptes déjà autorisés à utiliser l’éditeur natif. Les modifications déléguées suivent le circuit de validation défini dans Simple Edit.
+
 Le [descriptif livré avec l’extension](readme.txt) détaille les prérequis, les données stockées et les limites. Le [bilan de la version 0.0.1](docs/RELEASE-AUDIT-0.0.1.md) et le [protocole pour un site pilote](docs/ESSAI-SITE-LIVE.md) distinguent les contrôles isolés des essais avec les extensions d’un site réel.
 
 Pour les versions de développement, le [workflow de vérification](https://github.com/jasmin-abernathy/dendrila-simple-edit/actions/workflows/check.yml) fournit un artefact ZIP installable. Le [guide de publication WordPress.org](docs/WORDPRESSORG-RELEASE.md) décrit les contrôles et la procédure de mise en ligne.
