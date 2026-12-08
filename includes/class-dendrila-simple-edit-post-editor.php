@@ -79,11 +79,17 @@ final class Dendrila_Simple_Edit_Post_Editor
 
     private static function compatible($post)
     {
-        return $post && (Dendrila_Simple_Edit_Block_Editor::is_safe_for_editor($post->post_content) ||
-            Dendrila_Simple_Edit_Gutenberg::uses_block_fields($post->post_content)) &&
-            get_post_meta($post->ID, '_elementor_edit_mode', true) !== 'builder' &&
-            !get_post_meta($post->ID, '_elementor_data', true) &&
-            get_post_meta($post->ID, '_et_pb_use_builder', true) !== 'on';
+        if (!$post || get_post_meta($post->ID, '_et_pb_use_builder', true) === 'on') { return false; }
+
+        // Opening Elementor can mark a page as a builder document before saving any layout.
+        // In that state Elementor still uses the original WordPress post content.
+        $layout = get_post_meta($post->ID, '_elementor_data', true);
+        if (!is_string($layout) || ($layout !== '' && !preg_match('/^\s*\[\s*\]\s*$/D', $layout))) {
+            return false;
+        }
+
+        return Dendrila_Simple_Edit_Block_Editor::is_safe_for_editor($post->post_content) ||
+            Dendrila_Simple_Edit_Gutenberg::uses_block_fields($post->post_content);
     }
 
     private static function permitted_post($id)
