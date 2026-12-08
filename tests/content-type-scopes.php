@@ -4,9 +4,11 @@ define('ABSPATH', __DIR__);
 $GLOBALS['test_options'] = array();
 $GLOBALS['test_admin'] = false;
 $GLOBALS['test_event_grant'] = false;
+$GLOBALS['test_post_meta'] = array();
 function get_option($key, $default = false) { return array_key_exists($key, $GLOBALS['test_options']) ? $GLOBALS['test_options'][$key] : $default; }
 function update_option($key, $value, $autoload = false) { $GLOBALS['test_options'][$key] = $value; return true; }
 function current_user_can($cap) { return $cap === 'manage_options' && $GLOBALS['test_admin']; }
+function get_post_meta($id, $key, $single = false) { return $GLOBALS['test_post_meta'][$id][$key] ?? ''; }
 final class Dendrila_Simple_Edit_Modules {
     public static function allowed($module, $action) {
         return $module === 'editorial' && $action === 'edit_events' && $GLOBALS['test_event_grant'];
@@ -42,4 +44,19 @@ verify_case(Dendrila_Simple_Edit_Block_Editor::is_safe_for_editor($old), 'Old Si
 verify_case(Dendrila_Simple_Edit_Block_Editor::is_safe_for_editor('<p>Ordinary paragraph</p>'), 'Simple HTML remains editable');
 verify_case(!Dendrila_Simple_Edit_Block_Editor::is_safe_for_editor('<!-- wp:paragraph --><p>Gutenberg</p><!-- /wp:paragraph -->'), 'Gutenberg block protected');
 verify_case(!Dendrila_Simple_Edit_Block_Editor::is_safe_for_editor('<script>evil()</script>'), 'Unsafe markup protected');
+$page = (object) array('ID' => 42, 'post_content' => $old);
+$GLOBALS['test_post_meta'][42] = array('_elementor_edit_mode' => 'builder');
+verify_case(Dendrila_Simple_Edit_Post_Editor::is_layout_safe($page), 'Opening Elementor without saving a layout keeps the original text editable');
+foreach (array('[]', ' [ ] ') as $empty_layout) {
+    $GLOBALS['test_post_meta'][42]['_elementor_data'] = $empty_layout;
+    verify_case(Dendrila_Simple_Edit_Post_Editor::is_layout_safe($page), 'Empty Elementor layout preserves the WordPress editor');
+}
+foreach (array('[{"id":"a1","elType":"container"}]', '{invalid', 'null', array('unexpected')) as $protected_layout) {
+    $GLOBALS['test_post_meta'][42]['_elementor_data'] = $protected_layout;
+    verify_case(!Dendrila_Simple_Edit_Post_Editor::is_layout_safe($page), 'Saved or unrecognized Elementor layouts remain protected');
+}
+unset($GLOBALS['test_post_meta'][42]['_elementor_edit_mode']);
+verify_case(!Dendrila_Simple_Edit_Post_Editor::is_layout_safe($page), 'Missing Elementor mode does not unlock stored layout data');
+$GLOBALS['test_post_meta'][42] = array('_et_pb_use_builder' => 'on');
+verify_case(!Dendrila_Simple_Edit_Post_Editor::is_layout_safe($page), 'Divi layout remains protected');
 echo "OK — per-type editorial permissions, administrator bypass, old editor block support\n";
